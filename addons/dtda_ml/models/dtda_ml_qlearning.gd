@@ -6,9 +6,11 @@ class_name DTDAQLearning
 # States and actions are free values, keyed by str() so a table survives JSON unchanged: two
 # values sharing a str() share a cell (integer 1 and string "1"), and str() of a float moves
 # between engines (2.0 prints "2" up to 4.3, "2.0" from 4.4), tying a file with float keys to
-# the engine that wrote it, so quantize a continuous state. An action comes back with its own type when it can, otherwise as its string key, and that one warns when saved.
+# the engine that wrote it, so quantize a continuous state. An action comes back with its own type
+# when it can, otherwise as its string key, and that one warns when saved.
 
-# version 1 wrote the type of an action as the raw engine enum value, version 2 the stable labels below, and content alone cannot tell them apart: an unversioned file is refused
+# version 1 wrote the type of an action as the raw engine enum value, version 2 the stable labels
+# below, and content alone cannot tell them apart: an unversioned file is refused
 const FORMAT_VERSION = 2
 
 const ACTION_TYPES = {
@@ -31,7 +33,13 @@ var actions_seen
 var rng: RandomNumberGenerator
 var start_seed
 
-func _init(q_learning_rate: float = 0.1, q_discount_factor: float = 0.9, q_exploration_rate: float = 1.0, q_exploration_decay: float = 0.99, q_min_exploration_rate: float = 0.01) -> void:
+func _init(
+	q_learning_rate: float = 0.1,
+	q_discount_factor: float = 0.9,
+	q_exploration_rate: float = 1.0,
+	q_exploration_decay: float = 0.99,
+	q_min_exploration_rate: float = 0.01
+) -> void:
 	learning_rate = q_learning_rate
 	discount_factor = q_discount_factor
 # epsilon and its floor are probabilities, clamped here rather than left to contradict it
@@ -88,7 +96,8 @@ func _max_q(state, valid_actions = []) -> float:
 			best = value
 	return best
 
-# strict comparison, so a tie keeps the first action and an agent that knows nothing yet stays reproducible
+# strict comparison, so a tie keeps the first action and an agent that knows nothing yet stays
+# reproducible
 func _best_action(state, valid_actions):
 	var best = null
 	var best_value: float = -INF
@@ -99,7 +108,8 @@ func _best_action(state, valid_actions):
 			best_value = value
 	return best
 
-# epsilon-greedy; on a state never met every q is 0, a tie, so the first action of the list comes out
+# epsilon-greedy; on a state never met every q is 0, a tie, so the first action of the list comes
+# out
 func choose_action(state, valid_actions):
 	if valid_actions == null or valid_actions.size() == 0:
 		push_error("DTDAQLearning: choose_action() called without any valid action")
@@ -109,9 +119,11 @@ func choose_action(state, valid_actions):
 		return valid_actions[rng.randi() % valid_actions.size()]
 	return _best_action(state, valid_actions)
 
-# Bellman: Q(s, a) += lr * (reward + gamma * max Q(s', a') - Q(s, a)); a terminal transition has no future, its target is the reward alone
+# Bellman: Q(s, a) += lr * (reward + gamma * max Q(s', a') - Q(s, a)); a terminal transition has no
+# future, its target is the reward alone
 func learn(state, action, reward, next_state, next_actions = [], done = false):
-# a nan reward answers false to every comparison, leaving predict() unable to name a best action here: refuse, answer null, keep the cell
+# a nan reward answers false to every comparison, leaving predict() unable to name a best action
+# here: refuse, answer null, keep the cell
 	if not _check_number(reward, "DTDAQLearning", "reward"):
 		return null
 	if q_table == null:
@@ -131,7 +143,8 @@ func learn(state, action, reward, next_state, next_actions = [], done = false):
 func predict(state, valid_actions = []):
 	if not _check_fitted("DTDAQLearning", q_table):
 		return null
-# a state never met would hand back the first action offered dressed as a learned policy; choose_action() is the one that answers regardless
+# a state never met would hand back the first action offered dressed as a learned policy;
+# choose_action() is the one that answers regardless
 	if not q_table.has(_key(state)):
 		push_error("DTDAQLearning: predict() knows nothing about the state '%s'" % _key(state))
 		return null
@@ -163,7 +176,9 @@ func _actions_to_dict() -> Dictionary:
 	for action_key in actions_seen:
 		var type = typeof(actions_seen[action_key])
 		if not ACTION_TYPES.has(type):
-			push_warning("DTDAQLearning: the action '%s' is not a scalar, it will be read back as a string" % action_key)
+			push_warning(
+				"DTDAQLearning: the action '%s' is not a scalar, it will be read back as a string" % action_key
+			)
 		types[action_key] = ACTION_TYPES.get(type, "string")
 	return types
 
@@ -203,7 +218,11 @@ func from_dict(data) -> bool:
 	# int() because a version read back from JSON carries as a float
 	var version = int(data.get("version", 0))
 	if version != FORMAT_VERSION:
-		push_error("DTDAQLearning: this file is written in format %d, this model reads format %d" % [version, FORMAT_VERSION])
+		push_error(
+			"DTDAQLearning: this file is written in format %d, this model reads format %d" % [
+				version, FORMAT_VERSION
+			]
+		)
 		return false
 	var table = data.get("q_table")
 	if table == null:
@@ -212,7 +231,8 @@ func from_dict(data) -> bool:
 	if typeof(table) != TYPE_DICTIONARY:
 		push_error("DTDAQLearning: the saved q table is not a table")
 		return false
-# a model file lives in user://, where a player can edit it: rebuild row by row and only replace the table once it is sound
+# a model file lives in user://, where a player can edit it: rebuild row by row and only replace the
+# table once it is sound
 	var rebuilt = {}
 	for state_key in table:
 		var row = table[state_key]
@@ -232,9 +252,13 @@ func from_dict(data) -> bool:
 	discount_factor = float(data.get("discount_factor", discount_factor))
 	# a file can be edited by hand, epsilon stays in [0, 1] whatever it says
 	exploration_rate = clamp(float(data.get("exploration_rate", exploration_rate)), 0.0, 1.0)
-	start_exploration_rate = clamp(float(data.get("start_exploration_rate", exploration_rate)), 0.0, 1.0)
+	start_exploration_rate = clamp(
+		float(data.get("start_exploration_rate", exploration_rate)), 0.0, 1.0
+	)
 	exploration_decay = float(data.get("exploration_decay", exploration_decay))
-	min_exploration_rate = clamp(float(data.get("min_exploration_rate", min_exploration_rate)), 0.0, 1.0)
+	min_exploration_rate = clamp(
+		float(data.get("min_exploration_rate", min_exploration_rate)), 0.0, 1.0
+	)
 	q_table = rebuilt
 	actions_seen = {}
 	var types = data.get("actions", {})

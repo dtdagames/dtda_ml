@@ -32,7 +32,8 @@ func _get_neighbors(test_row) -> Array:
 	return neighbors
 
 func fit(newX, newY) -> bool:
-	# the rows are weighed before a single field is written: a fit that took them as they came would leave a working model holding a nan, or half rewritten by a raise in the middle
+	# the rows are weighed before a single field is written: a fit that took them as they came would
+	# leave a working model holding a nan, or half rewritten by a raise in the middle
 	if not _check_matrix(newX, "DTDAKNN"):
 		return false
 	if not _check_labels(newX, newY, "DTDAKNN"):
@@ -48,7 +49,8 @@ func _majority_vote(output_values):
 		counts[value] = counts.get(value, 0) + 1
 	var tempPred = output_values[0]
 	var best_count: int = 0
-	# output_values is ordered from the closest to the farthest neighbor, so a strict comparison keeps the closest label on equality
+	# output_values is ordered from the closest to the farthest neighbor, so a strict comparison keeps
+	# the closest label on equality
 	for value in output_values:
 		if counts[value] > best_count:
 			tempPred = value
@@ -81,8 +83,12 @@ func to_dict():
 func from_dict(data):
 	if not _check_model_name(data, "DTDAKNN"):
 		return false
-	# everything is read aside first and only takes the place of the standing model once the whole file is known to be readable: a file lives in user://, where it can be edited by hand, and a training set that is a text used to load with a success and fall apart at the first prediction
-	# _get_neighbors() counts k out at every prediction, so it belongs with X and Y and not with the settings fit() reads: a text answered null, and a count of zero or less a list of nulls, both after loading with a success
+	# everything is read aside first and only takes the place of the standing model once the whole
+	# file is known to be readable: a file lives in user://, where it can be edited by hand, and a
+	# training set that is a text used to load with a success and fall apart at the first prediction
+	# _get_neighbors() counts k out at every prediction, so it belongs with X and Y and not with the
+	# settings fit() reads: a text answered null, and a count of zero or less a list of nulls, both
+	# after loading with a success
 	var saved_k = data.get("num_neighbors", num_neighbors)
 	if not _check_number(saved_k, "DTDAKNN", "neighbour count"):
 		return false
@@ -95,9 +101,12 @@ func from_dict(data):
 		push_error("DTDAKNN: the saved model has no training set")
 		return false
 	if saved_X.size() == 0 or saved_X.size() != saved_Y.size():
-		push_error("DTDAKNN: the saved model holds %d rows and %d labels" % [saved_X.size(), saved_Y.size()])
+		push_error(
+			"DTDAKNN: the saved model holds %d rows and %d labels" % [saved_X.size(), saved_Y.size()]
+		)
 		return false
-		# _euclidean_distance() subtracts one row from another, column by column; the labels are left alone, a KNN answers them as they come and they can be anything
+		# _euclidean_distance() subtracts one row from another, column by column; the labels are left
+		# alone, a KNN answers them as they come and they can be anything
 	for row in saved_X:
 		if not _check_number_array(row, "DTDAKNN", "training row"):
 			return false

@@ -2,11 +2,18 @@ extends RefCounted
 
 class_name DTDADemoTurret
 
-# The world of the linear regression demo, kept apart from anything that draws it so the fit can be checked headless by demo/verify_turret.gd. A turret fires at a fixed muzzle speed and only chooses its angle: never told the ballistic formula, it fires a few hundred times at random angles, watches where the shells land and fits the angle needed for a distance. The point is not that regression is magic, the true relation being an arcsine that no straight line matches: it is that the same model does noticeably better once handed the square of the distance as a second feature. Linear regression is linear in the FEATURES you give it, not in the world.
+# The world of the linear regression demo, kept apart from anything that draws it so the fit can be
+# checked headless by demo/verify_turret.gd. A turret fires at a fixed muzzle speed and only chooses
+# its angle: never told the ballistic formula, it fires a few hundred times at random angles,
+# watches where the shells land and fits the angle needed for a distance. The point is not that
+# regression is magic, the true relation being an arcsine that no straight line matches: it is that
+# the same model does noticeably better once handed the square of the distance as a second feature.
+# Linear regression is linear in the FEATURES you give it, not in the world.
 
 const SPEED := 30.0
 const GRAVITY := 9.8
-# the band the turret is allowed to use: near 45 degrees the range stops responding to the angle, which no fit can help with, so the demo stays below it
+# the band the turret is allowed to use: near 45 degrees the range stops responding to the angle,
+# which no fit can help with, so the demo stays below it
 const ANGLE_MIN_DEG := 10.0
 const ANGLE_MAX_DEG := 40.0
 
@@ -42,23 +49,27 @@ func fit_model(sample: Dictionary, quadratic: bool) -> DTDALinReg:
 	for distance in sample["distances"]:
 		X.append(features(distance, quadratic))
 	var model := DTDALinReg.new(0.05, 4000)
-	# fit() answers false when it refuses the rows; a demo that ignored that would draw an untrained model and blame the library
+	# fit() answers false when it refuses the rows; a demo that ignored that would draw an untrained
+	# model and blame the library
 	if not model.fit(X, sample["angles"]):
 		return null
 	return model
 
-# What the model says, untouched: clamping first would bend the one-feature fit into something that looks curved, which is the very distinction the picture is there to make.
+# What the model says, untouched: clamping first would bend the one-feature fit into something that
+# looks curved, which is the very distinction the picture is there to make.
 func raw_angle(model: DTDALinReg, target: float, quadratic: bool) -> float:
 	var predicted: Array = model.predict([features(target, quadratic)])
 	if predicted.is_empty():
 		return angle_min()
 	return float(predicted[0])
 
-# The angle the turret will actually use, held inside the band it is allowed to fire in: without the clamp a prediction just outside the range trained on turns into an angle the turret cannot take.
+# The angle the turret will actually use, held inside the band it is allowed to fire in: without the
+# clamp a prediction just outside the range trained on turns into an angle the turret cannot take.
 func aim(model: DTDALinReg, target: float, quadratic: bool) -> float:
 	return clamp(raw_angle(model, target, quadratic), angle_min(), angle_max())
 
-# Drawn once and handed to every model, because a fresh draw per model would compare them on different shots: the means would differ by the luck of the sample as much as by the fit.
+# Drawn once and handed to every model, because a fresh draw per model would compare them on
+# different shots: the means would differ by the luck of the sample as much as by the fit.
 func targets(rng: RandomNumberGenerator, count: int) -> Array:
 	var picked: Array = []
 	for i in count:
@@ -74,7 +85,8 @@ func evaluate(model: DTDALinReg, quadratic: bool, on_targets: Array) -> Dictiona
 		worst = max(worst, miss)
 	return {"mean": total / float(max(on_targets.size(), 1)), "worst": worst}
 
-# What a turret with no model does: always the middle of its band, the honest comparison, a turret firing at random would look worse than anything and prove nothing. Same targets as the models.
+# What a turret with no model does: always the middle of its band, the honest comparison, a turret
+# firing at random would look worse than anything and prove nothing. Same targets as the models.
 func evaluate_untrained(on_targets: Array) -> Dictionary:
 	var fixed := (angle_min() + angle_max()) * 0.5
 	var total := 0.0

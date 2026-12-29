@@ -2,11 +2,15 @@ extends DTDATools
 
 class_name DTDATree
 
-# CLASSIFIER splits on the Gini impurity and a leaf answers the majority label, REGRESSOR splits on the variance and a leaf answers the mean
+# CLASSIFIER splits on the Gini impurity and a leaf answers the majority label, REGRESSOR splits on
+# the variance and a leaf answers the mean
 enum { CLASSIFIER, REGRESSOR }
 
-# max_features is what DTDAForest needs from a tree: how many features a single split may look at, drawn again at every node.
-# 0, the default, means all of them in order and draws nothing, so a lone tree behaves as it always did; a forest whose trees each looked at every feature would grow the same tree over and over, and averaging identical trees gains nothing
+# max_features is what DTDAForest needs from a tree: how many features a single split may look at,
+# drawn again at every node.
+# 0, the default, means all of them in order and draws nothing, so a lone tree behaves as it always
+# did; a forest whose trees each looked at every feature would grow the same tree over and over, and
+# averaging identical trees gains nothing
 
 var m: int = 0
 var n: int = 0
@@ -17,17 +21,24 @@ var max_features: int
 var rng: RandomNumberGenerator
 var X
 var Y
-# the tree itself, nested dictionaries: a branch holds feature/threshold/left/right, a leaf a single value
+# the tree itself, nested dictionaries: a branch holds feature/threshold/left/right, a leaf a single
+# value
 var root
 
-func _init(tree_max_depth: int = 5, tree_min_samples_split: int = 2, tree_mode: int = CLASSIFIER, tree_max_features: int = 0) -> void:
+func _init(
+	tree_max_depth: int = 5,
+	tree_min_samples_split: int = 2,
+	tree_mode: int = CLASSIFIER,
+	tree_max_features: int = 0
+) -> void:
 	max_depth = tree_max_depth
 	min_samples_split = tree_min_samples_split
 	mode = tree_mode
 	max_features = tree_max_features
 	rng = RandomNumberGenerator.new()
 
-# fix the feature draws for a reproducible tree; pointless while max_features is 0, where nothing is drawn
+# fix the feature draws for a reproducible tree; pointless while max_features is 0, where nothing is
+# drawn
 func set_seed(value: int) -> void:
 	rng.seed = value
 
@@ -83,11 +94,14 @@ func _features_for_split() -> Array:
 		drawn.push_back(every.pop_at(rng.randi() % every.size()))
 	return drawn
 
-# the split lowering the impurity the most, or an empty dictionary when none does: when max_features hides every usable feature from a node, that node becomes a leaf, which only happens in a forest
+# the split lowering the impurity the most, or an empty dictionary when none does: when max_features
+# hides every usable feature from a node, that node becomes a leaf, which only happens in a forest
 func _best_split(rows) -> Dictionary:
 	var parent = _impurity(rows)
 	var best = {}
-	# a split of gain 0 is still worth taking: on a XOR no single feature helps at the root, yet each half becomes separable one level down. Only the absence of any usable threshold leaves this empty
+	# a split of gain 0 is still worth taking: on a XOR no single feature helps at the root, yet each
+	# half becomes separable one level down. Only the absence of any usable threshold leaves this
+	# empty
 	var best_gain: float = -1.0
 	for feature in _features_for_split():
 		for threshold in _candidate_thresholds(rows, feature):
@@ -98,10 +112,13 @@ func _best_split(rows) -> Dictionary:
 					left.push_back(i)
 				else:
 					right.push_back(i)
-			# a threshold taken between two distinct values always fills both sides, the guard only protects against a malformed row
+			# a threshold taken between two distinct values always fills both sides, the guard only
+			# protects against a malformed row
 			if left.size() == 0 or right.size() == 0:
 				continue
-			var weighted = (left.size() * _impurity(left) + right.size() * _impurity(right)) / float(rows.size())
+			var weighted = (
+				left.size() * _impurity(left) + right.size() * _impurity(right)
+			) / float(rows.size())
 			var gain = parent - weighted
 			if gain > best_gain:
 				best_gain = gain
@@ -140,12 +157,14 @@ func _build(rows, depth):
 	}
 
 func fit(newX, newY) -> bool:
-	# the rows are weighed before a single field is written: a fit that took them as they came would leave a working model holding a nan, or half rewritten by a raise in the middle
+	# the rows are weighed before a single field is written: a fit that took them as they came would
+	# leave a working model holding a nan, or half rewritten by a raise in the middle
 	if not _check_matrix(newX, "DTDATree"):
 		return false
 	if not _check_labels(newX, newY, "DTDATree"):
 		return false
-	# a leaf answers the mean when regressing, so the labels are numbers there; when classifying it only counts them, and a label can be whatever names a class
+	# a leaf answers the mean when regressing, so the labels are numbers there; when classifying it
+	# only counts them, and a label can be whatever names a class
 	if mode == REGRESSOR and not _check_number_array(newY, "DTDATree", "labels"):
 		return false
 	m = newX.size()
@@ -193,7 +212,9 @@ func to_dict() -> Dictionary:
 func from_dict(data) -> bool:
 	if not _check_model_name(data, "DTDATree"):
 		return false
-	# a model file lives in user://, where it can be edited by hand, and DTDAForest hands whole subtrees straight to this function. Nothing is written into the tree until the file has been read: a refused file leaves a working tree as it was, growth limits included
+	# a model file lives in user://, where it can be edited by hand, and DTDAForest hands whole
+	# subtrees straight to this function. Nothing is written into the tree until the file has been
+	# read: a refused file leaves a working tree as it was, growth limits included
 	var saved_root = data.get("root")
 	# absent and malformed answer the same way: a null is not a node either
 	if typeof(saved_root) != TYPE_DICTIONARY:

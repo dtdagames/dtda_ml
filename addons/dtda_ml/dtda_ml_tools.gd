@@ -44,7 +44,11 @@ func _check_pair(caller: String, y_pred, y_test) -> bool:
 		push_error("DTDATools: %s called without any prediction" % caller)
 		return false
 	if y_pred.size() != y_test.size():
-		push_error("DTDATools: %s got %d predictions for %d expected labels" % [caller, y_pred.size(), y_test.size()])
+		push_error(
+			"DTDATools: %s got %d predictions for %d expected labels" % [
+				caller, y_pred.size(), y_test.size()
+			]
+		)
 		return false
 	return true
 
@@ -312,7 +316,8 @@ func mae(y_pred, y_test) -> float:
 		total += abs(y_test[i] - y_pred[i])
 	return total / float(y_pred.size())
 
-# share of the variance explained, 1.0 a perfect fit; worse than always answering the mean scores below 0
+# share of the variance explained, 1.0 a perfect fit; worse than always answering the mean scores
+# below 0
 func r2_score(y_pred, y_test) -> float:
 	if not _check_pair("r2_score()", y_pred, y_test):
 		return 0.0
@@ -335,14 +340,18 @@ func from_dict(_data) -> bool:
 	push_error("DTDATools: this class cannot be loaded")
 	return false
 
-# a number read out of a file has to be one: a file lives in user://, where it can be edited by hand, and a text where a number belongs would load and only fall apart at the first prediction
+# a number read out of a file has to be one: a file lives in user://, where it can be edited by
+# hand, and a text where a number belongs would load and only fall apart at the first prediction
 func _check_number(value, model_name: String, field: String) -> bool:
 	if not (typeof(value) in [TYPE_INT, TYPE_FLOAT]):
 		push_error("%s: the saved %s is not a number" % [model_name, field])
 		return false
-	# a nan and an inf carry a numeric type and are not numbers anything can compute with: a nan answers false to every comparison and spreads through every weight it touches without a word
+	# a nan and an inf carry a numeric type and are not numbers anything can compute with: a nan
+	# answers false to every comparison and spreads through every weight it touches without a word
 	if typeof(value) == TYPE_FLOAT and not is_finite(value):
-		push_error("%s: the saved %s is %s, which is not a number to compute with" % [model_name, field, value])
+		push_error(
+			"%s: the saved %s is %s, which is not a number to compute with" % [model_name, field, value]
+		)
 		return false
 	return true
 
@@ -359,11 +368,15 @@ func _check_number_array(values, model_name: String, field: String) -> bool:
 			push_error("%s: the saved %s holds something that is not a number" % [model_name, field])
 			return false
 		if typeof(value) == TYPE_FLOAT and not is_finite(value):
-			push_error("%s: the saved %s holds %s, which is not a number to compute with" % [model_name, field, value])
+			push_error(
+				"%s: the saved %s holds %s, which is not a number to compute with" % [model_name, field, value]
+			)
 			return false
 	return true
 
-# what fit() is handed comes from the caller rather than from a file, where one unlucky division upstream is enough: the rows are weighed before anything is written down, so a working model is never left holding a nan or half rewritten by a fit that raised in the middle
+# what fit() is handed comes from the caller rather than from a file, where one unlucky division
+# upstream is enough: the rows are weighed before anything is written down, so a working model is
+# never left holding a nan or half rewritten by a fit that raised in the middle
 func _check_matrix(X, model_name: String) -> bool:
 	if typeof(X) != TYPE_ARRAY or X.size() == 0:
 		push_error("%s: fit() got no rows to learn from" % model_name)
@@ -375,11 +388,14 @@ func _check_matrix(X, model_name: String) -> bool:
 		if i == 0:
 			width = X[i].size()
 		elif X[i].size() != width:
-			push_error("%s: fit() got a row of %d columns next to a row of %d" % [model_name, X[i].size(), width])
+			push_error(
+				"%s: fit() got a row of %d columns next to a row of %d" % [model_name, X[i].size(), width]
+			)
 			return false
 	return true
 
-# as many labels as there are rows. What the labels hold is left alone: a KNN answers them back as they came and a classifier only counts them, so a label can be a string, and often is
+# as many labels as there are rows. What the labels hold is left alone: a KNN answers them back as
+# they came and a classifier only counts them, so a label can be a string, and often is
 func _check_labels(X, y, model_name: String) -> bool:
 	if typeof(y) != TYPE_ARRAY:
 		push_error("%s: fit() got labels that are not a list" % model_name)
@@ -397,7 +413,8 @@ func _check_model_name(data, expected: String) -> bool:
 		return false
 	return true
 
-# write a trained model to a JSON file, returns true on success; use a user:// path, res:// is read only once the game is exported.
+# write a trained model to a JSON file, returns true on success; use a user:// path, res:// is read
+# only once the game is exported.
 # No self. on the calls to this one, and that is not an oversight: there is no global save()
 # for a bare save(path) to reach, so it finds this method. Its neighbour load() has a global
 # of the same name, which wins, and every call to it is qualified for that reason alone.
@@ -476,6 +493,7 @@ func _from_dict(_data):
 func _save(path):
 	return save(path)
 
-# self. is not decoration here: a bare load() is the engine global that reads a resource and wins over a method of the same name; from outside, model.load(path) reaches this one
+# self. is not decoration here: a bare load() is the engine global that reads a resource and wins
+# over a method of the same name; from outside, model.load(path) reaches this one
 func _load(path):
 	return self.load(path)

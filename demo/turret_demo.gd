@@ -51,7 +51,8 @@ func _ready() -> void:
 	plain = world.fit_model(sample, false)
 	curved = world.fit_model(sample, true)
 	reach = world.range_for(world.angle_max())
-	# the span the turret actually fired over: anything outside it is extrapolation, and drawing a fit there would show the model asserting things it never saw
+	# the span the turret actually fired over: anything outside it is extrapolation, and drawing a fit
+	# there would show the model asserting things it never saw
 	seen_low = sample["distances"].min()
 	seen_high = sample["distances"].max()
 	_next_target()
@@ -64,7 +65,8 @@ func _next_target() -> void:
 	rounds += 1
 	total_plain += abs(world.range_for(angle_plain) - target_distance)
 	total_curved += abs(world.range_for(angle_curved) - target_distance)
-	# the untrained turret is scored on the very same target, round by round, rather than on a separate draw: three bars from three different samples would not compare
+	# the untrained turret is scored on the very same target, round by round, rather than on a
+	# separate draw: three bars from three different samples would not compare
 	var fixed := (world.angle_min() + world.angle_max()) * 0.5
 	total_untrained += abs(world.range_for(fixed) - target_distance)
 
@@ -83,7 +85,8 @@ func _draw() -> void:
 	draw_string(font, Vector2(MARGIN, 44), "A turret that learns to aim by missing",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 24, TEXT)
 	draw_string(font, Vector2(MARGIN, 68),
-		"It is never given the ballistic formula. It fires %d rounds at random angles and fits what it saw." % SAMPLES,
+		("It is never given the ballistic formula. It fires %d rounds at random angles and fits what " +
+			"it saw.") % SAMPLES,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 15, TEXT_DIM)
 	draw_string(font, Vector2(MARGIN, 88),
 		"Both shells come from one DTDALinReg. The blue one is also given the square of the distance.",
@@ -93,14 +96,16 @@ func _draw() -> void:
 	_draw_range(font)
 	_draw_scores(font)
 
-# The training set as it is: a distance measured on the ground against the angle that produced it, with the two fits laid over it.
+# The training set as it is: a distance measured on the ground against the angle that produced it,
+# with the two fits laid over it.
 func _draw_sample(font: Font) -> void:
 	var origin := Vector2(MARGIN, TOP)
 	draw_string(font, origin + Vector2(0, -12), "What it saw, and what it fitted",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)
 	draw_rect(Rect2(origin, Vector2(PANEL_W, PANEL_H)), PANEL)
 
-	# the axis is opened two degrees past the band on each side: a fit is free to predict slightly outside what the turret can fire, and clipping that off would hide it
+	# the axis is opened two degrees past the band on each side: a fit is free to predict slightly
+	# outside what the turret can fire, and clipping that off would hide it
 	var pad := deg_to_rad(2.0)
 	var lo := world.angle_min() - pad
 	var hi := world.angle_max() + pad
@@ -115,16 +120,23 @@ func _draw_sample(font: Font) -> void:
 	draw_polyline(line_plain, PLAIN, 2.0, true)
 	draw_polyline(line_curved, CURVED, 2.0, true)
 
-	# the shots last: a good fit sits on top of them, and a cloud drawn first would be hidden by the very lines it is there to justify
+	# the shots last: a good fit sits on top of them, and a cloud drawn first would be hidden by the
+	# very lines it is there to justify
 	for i in sample["distances"].size():
 		var d: float = sample["distances"][i]
 		var a: float = sample["angles"][i]
-		draw_circle(origin + Vector2(d / reach * PANEL_W, PANEL_H - (a - lo) / (hi - lo) * PANEL_H), 2.0, DOT)
+		draw_circle(
+			origin + Vector2(d / reach * PANEL_W, PANEL_H - (a - lo) / (hi - lo) * PANEL_H), 2.0, DOT
+		)
 
 	draw_string(font, origin + Vector2(0, PANEL_H + 16),
-		"distance on the ground, %d to %d m, the span it fired over" % [int(seen_low), int(seen_high)], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, TEXT_DIM)
+		"distance on the ground, %d to %d m, the span it fired over" % [
+			int(seen_low), int(seen_high)
+		], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, TEXT_DIM)
 	draw_string(font, origin + Vector2(0, PANEL_H + 32),
-		"angle, %d to %d degrees, the band it may fire in" % [int(DTDADemoTurret.ANGLE_MIN_DEG), int(DTDADemoTurret.ANGLE_MAX_DEG)],
+		"angle, %d to %d degrees, the band it may fire in" % [
+			int(DTDADemoTurret.ANGLE_MIN_DEG), int(DTDADemoTurret.ANGLE_MAX_DEG)
+		],
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 13, TEXT_DIM)
 
 # The shot itself, both shells at once against a target neither model trained on.
@@ -168,7 +180,8 @@ func _draw_shell(ground: Vector2, scale_x: float, angle: float, t: float, color:
 		draw_polyline(arc, Color(color, 0.45), 1.5, true)
 		draw_circle(arc[arc.size() - 1], 3.0, color)
 
-# The three numbers side by side, as bars: what it costs to fire without a model, with one feature, and with two.
+# The three numbers side by side, as bars: what it costs to fire without a model, with one feature,
+# and with two.
 func _draw_scores(font: Font) -> void:
 	var origin := Vector2(MARGIN, TOP + PANEL_H + 66)
 	var width := PANEL_W * 2 + GAP
@@ -177,8 +190,11 @@ func _draw_scores(font: Font) -> void:
 		["distance only", total_plain / float(max(rounds, 1)), PLAIN],
 		["distance and its square", total_curved / float(max(rounds, 1)), CURVED],
 	]
-	draw_string(font, origin + Vector2(0, -12), "average miss over %d targets, the turret reaches %d m" % [
-		rounds, int(reach)], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, TEXT_DIM)
+	draw_string(
+		font,
+		origin + Vector2(0, -12),
+		"average miss over %d targets, the turret reaches %d m" % [rounds, int(reach)],
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, TEXT_DIM)
 	var longest: float = max(total_untrained / float(max(rounds, 1)), 0.001)
 	for i in rows.size():
 		var y: float = origin.y + i * 26

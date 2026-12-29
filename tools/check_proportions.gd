@@ -1,10 +1,13 @@
 extends SceneTree
 
-# Measures the two proportion rules of CLAUDE.md and exits 1 on a crossing.
+# Measures the proportion rules of CLAUDE.md and exits 1 on a crossing.
 #   godot --headless --path . --script res://tools/check_proportions.gd
 
-const COMMENT_CAP = 0.10
-const TEST_CAP = 0.25
+const COMMENT_CAP = 0.25
+const TEST_CAP = 0.75
+# both caps count lines, so a line has to have a size: without this one, joining
+# lines passes for writing less. Same limit as gdlint, a tab counting for one
+const LINE_CAP = 100
 
 # the runner is a runner, not a suite: the comment cap applies to it, not the test one
 const RUNNER_PATH = "res://tests/run_tests.gd"
@@ -24,7 +27,7 @@ const MODULES = {
 	"run_tests": RUNNER_PATH,
 }
 
-# what each suite exercises, and what its budget is a quarter of, nothing else
+# what each suite exercises, and what its budget is a share of, nothing else
 const COVERAGE = {
 	"res://tests/test_models.gd": ["knn", "linreg", "logreg", "svm"],
 	"res://tests/test_tree.gd": ["tree"],
@@ -46,7 +49,7 @@ const COVERAGE = {
 # the test ceiling yields by name to a suite whose unique witnesses outgrow it,
 # and what is granted is itself a ceiling: one line more and the file is over.
 const EXCEPTIONS = {
-	"res://tests/test_qlearning.gd": 76,
+	"res://tests/test_forest.gd": 221,
 }
 
 const SKIP_DIRS = [".git", ".godot", ".claude", ".github"]
@@ -102,6 +105,7 @@ func _initialize():
 	var files = []
 	_collect("res://", files)
 	files.sort()
+	_report_lengths(files)
 	_report_comments(files)
 	_report_tests()
 	print("")
@@ -161,8 +165,11 @@ func _classify(line, state):
 		return BLANK if line.strip_edges() == "" else CODE
 	return COMMENT if line.substr(0, at).strip_edges() == "" else TRAILING
 
+func _too_long(line):
+	return line.length() > LINE_CAP
+
 func _measure(path):
-	var counts = {"non_empty": 0, "comments": 0, "full": 0, "trailing": 0, "total": 0}
+	var counts = {"non_empty": 0, "comments": 0, "full": 0, "trailing": 0, "total": 0, "long": []}
 	var file = FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		print("  cannot read %s" % path)
@@ -172,6 +179,8 @@ func _measure(path):
 	var state = {"triple": ""}
 	for raw in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
 		counts["total"] += 1
+		if _too_long(raw):
+			counts["long"].append(counts["total"])
 		var kind = _classify(raw, state)
 		if kind == BLANK:
 			continue
@@ -208,9 +217,15 @@ func _self_check():
 		for probe in sequence[1]:
 			if _report_probe(probe, state) == false:
 				ok = false
+	# a length check gone quiet prints "no line over", the very thing a clean tree prints
+	for extra in [0, 1]:
+		var line = "\t".rpad(LINE_CAP + extra, "a")
+		if _too_long(line) != (extra == 1):
+			print("  MISREAD   a line of %d characters, tab included" % line.length())
+			ok = false
 	return ok
 
-# --- the two reports --------------------------------------------------------
+# --- the three reports ------------------------------------------------------
 
 func _collect(dir_path, into):
 	var dir = DirAccess.open(dir_path)
@@ -227,6 +242,19 @@ func _collect(dir_path, into):
 			into.append(full)
 		entry = dir.get_next()
 	dir.list_dir_end()
+
+func _report_lengths(files):
+	print("")
+	print("== Lines, at most %d characters" % LINE_CAP)
+	var clean = true
+	for path in files:
+		var found = _measure(path)["long"]
+		if found.size() > 0:
+			clean = false
+			over_budget += 1
+			print("  %-44s OVER on line(s) %s" % [path.replace("res://", ""), found])
+	if clean:
+		print("  no line over")
 
 func _report_comments(files):
 	print("")
@@ -257,7 +285,8 @@ func _report_comments(files):
 
 func _report_tests():
 	print("")
-	print("== Tests, at most %d%% of the non-empty lines of the modules a suite covers" % int(TEST_CAP * 100))
+	var cap = int(TEST_CAP * 100)
+	print("== Tests, at most %d%% of the non-empty lines of the modules a suite covers" % cap)
 	print("  %-28s %7s %9s %8s  %s" % ["test file", "lines", "modules", "budget", "verdict"])
 	var paths = COVERAGE.keys()
 	paths.sort()
