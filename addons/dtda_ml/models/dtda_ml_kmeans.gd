@@ -1,6 +1,9 @@
 extends DTDATools
 
 class_name DTDAKMeans
+## Sorts rows into groups on its own, without any label.
+##
+## The columns are scaled inside. Nothing says how many groups are right: compare several.
 
 # The first model here that learns without labels: fit() is handed rows and nothing else, and
 # works out which of k groups each row belongs to. Distances are euclidean, so a column in
@@ -19,13 +22,15 @@ var num_runs: int
 var m: int = 0
 var n: int = 0
 var centroids
-# the sum of the squared distances from every training row to its centre. Without labels to compare
-# against it is the only measure of quality there is
+## How spread out the groups are around their centres, on the training rows. Lower is tighter, but
+## only compare groupings of the same rows: it falls as the number of groups rises.
 var inertia
 var scaler
 var rng: RandomNumberGenerator
 var start_seed
 
+## [param kmeans_k] is the number of groups. The training is run [param kmeans_num_runs] times from
+## different starts, of at most [param kmeans_max_iterations] rounds each, and the best is kept.
 func _init(kmeans_k: int = 3, kmeans_max_iterations: int = 100, kmeans_num_runs: int = 5) -> void:
 	k = kmeans_k
 	max_iterations = kmeans_max_iterations
@@ -33,11 +38,13 @@ func _init(kmeans_k: int = 3, kmeans_max_iterations: int = 100, kmeans_num_runs:
 	rng = RandomNumberGenerator.new()
 	start_seed = null
 
-# fix the draws for a reproducible fit; reset() replays this same seed
+## Fixes the random draws, so that the same data gives the same model again. [method reset] replays
+## the same seed.
 func set_seed(value: int) -> void:
 	start_seed = value
 	rng.seed = value
 
+## Forgets the groups, and goes back to the start of the seed given to [method set_seed].
 func reset() -> void:
 	centroids = null
 	inertia = null
@@ -148,6 +155,8 @@ func _total_inertia(rows, centres) -> float:
 		total += _nearest(row, centres)[1]
 	return total
 
+## Starts the same training as [method fit], to be taken one slice at a time with [method
+## DTDATools.fit_step]. The second argument is ignored. Answers false when the data cannot be used.
 func fit_begin(newX, _newY = null) -> bool:
 	# the rows are weighed before a single field is written: a fit that took them as they came would
 	# leave a working model holding a nan, or half rewritten by a raise in the middle
@@ -179,6 +188,7 @@ func fit_begin(newX, _newY = null) -> bool:
 func _model_name() -> String:
 	return "DTDAKMeans"
 
+## One run from fresh starts. See [method DTDATools.fit_step].
 func fit_step() -> float:
 	if _fit_work == null:
 		push_error("DTDAKMeans: fit_step() called with no training under way")
@@ -200,11 +210,14 @@ func fit_step() -> float:
 	_fit_work = null
 	return 1.0
 
+## Finds the groups of [param newX], a list of rows of numbers. Answers false, and leaves the model
+## as it was, when the data cannot be used.
 func fit(newX) -> bool:
 	if not fit_begin(newX):
 		return false
 	return _fit_every_step()
 
+## The number of the group closest to each row of [param newX], from 0.
 func predict(newX) -> Array:
 	if not _check_fitted("DTDAKMeans", centroids):
 		return []
@@ -213,24 +226,24 @@ func predict(newX) -> Array:
 		pred.push_back(_nearest(row, centroids)[0])
 	return pred
 
+## [method fit] then [method predict] on the same rows.
 func fit_predict(newX) -> Array:
 	fit(newX)
 	return predict(newX)
 
-# the inertia of any set of rows against the centres already learned. Lower is tighter, and it only
-# ever compares groupings of the same rows: it falls as k rises whatever the grouping is worth, so
-# it cannot be read as a score on its own
+## The same measure as [member inertia], for any rows against the groups already found.
 func inertia_of(newX) -> float:
 	if not _check_fitted("DTDAKMeans", centroids, "inertia_of()"):
 		return 0.0
 	return _total_inertia(scaler.transform(newX), centroids)
 
-# the centres in the unit of the training data, rather than the scaled space the model works in
+## The centre of every group, in the unit of the training rows.
 func get_centroids() -> Array:
 	if not _check_fitted("DTDAKMeans", centroids, "get_centroids()"):
 		return []
 	return scaler.inverse_transform(centroids)
 
+## The trained model as a dictionary, what [method DTDATools.save] writes.
 func to_dict() -> Dictionary:
 	if not _check_fitted("DTDAKMeans", centroids, "save()"):
 		return {}
@@ -245,6 +258,8 @@ func to_dict() -> Dictionary:
 		"scaler": scaler.to_dict(),
 	}
 
+## Takes a model written by [method to_dict]. Answers false, and changes nothing, when it cannot be
+## used.
 func from_dict(data) -> bool:
 	if not _check_model_name(data, "DTDAKMeans"):
 		return false

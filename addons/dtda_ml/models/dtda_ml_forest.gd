@@ -1,6 +1,10 @@
 extends DTDATools
 
 class_name DTDAForest
+## A crowd of [DTDATree], each grown on its own draw of the rows, answering together.
+##
+## The majority label wins when classifying, the mean when regressing. Steadier than a lone tree,
+## and slower to train.
 
 # A crowd of DTDATree, each grown on its own draw of the training set, answering together:
 # the majority label in CLASSIFIER, the mean in REGRESSOR. Disagreeing is the whole point,
@@ -11,7 +15,9 @@ class_name DTDAForest
 # compares features to thresholds and needs no scaling.
 
 # the modes of DTDATree, taken from it rather than spelled again, so the two cannot drift apart
+## The trees vote, and the majority label wins.
 const CLASSIFIER = DTDATree.CLASSIFIER
+## The trees answer a number, and the forest their mean.
 const REGRESSOR = DTDATree.REGRESSOR
 
 const FORMAT_VERSION = 1
@@ -27,6 +33,10 @@ var trees
 var rng: RandomNumberGenerator
 var start_seed
 
+## [param forest_num_trees] is how many trees to grow. [param forest_max_depth] and [param
+## forest_min_samples_split] limit each of them, as in [DTDATree]. [param forest_mode] is
+## CLASSIFIER or REGRESSOR. [param forest_max_features] is how many columns a cut may look at, 0
+## leaving the usual rule decide.
 func _init(
 	forest_num_trees: int = 10,
 	forest_max_depth: int = 5,
@@ -42,11 +52,13 @@ func _init(
 	rng = RandomNumberGenerator.new()
 	start_seed = null
 
-# fix the draws for a reproducible forest; reset() replays this same seed
+## Fixes the random draws, so that the same data gives the same model again. [method reset] replays
+## the same seed.
 func set_seed(value: int) -> void:
 	start_seed = value
 	rng.seed = value
 
+## Forgets the trees, and goes back to the start of the seed given to [method set_seed].
 func reset() -> void:
 	trees = null
 	if start_seed != null:
@@ -64,6 +76,8 @@ func _resolved_max_features(count: int) -> int:
 		return max(1, int(count / 3.0))
 	return max(1, int(sqrt(float(count))))
 
+## Starts the same training as [method fit], to be taken one slice at a time with [method
+## DTDATools.fit_step]. Answers false when the data cannot be used.
 func fit_begin(newX, newY) -> bool:
 	# the rows are weighed before a single field is written: a fit that took them as they came would
 	# leave a working model holding a nan, or half rewritten by a raise in the middle
@@ -89,6 +103,9 @@ func fit_begin(newX, newY) -> bool:
 	}
 	return true
 
+## Trains on [param newX], a list of rows of numbers, and [param newY], one label per row. Answers
+## false, and leaves the model as it was, when the data cannot be used. A label can be of any type
+## when classifying.
 func fit(newX, newY) -> bool:
 	if not fit_begin(newX, newY):
 		return false
@@ -99,6 +116,7 @@ func _model_name() -> String:
 
 # one tree per call, the coarsest slice a forest has and the only one that needs no change to
 # DTDATree
+## Grows one tree. See [method DTDATools.fit_step].
 func fit_step() -> float:
 	if _fit_work == null:
 		push_error("DTDAForest: fit_step() called with no training under way")
@@ -140,6 +158,7 @@ func _combine(answers):
 			best_count = counts[value]
 	return winner
 
+## One label per row of [param newX], or one number when regressing.
 func predict(newX) -> Array:
 	if not _check_fitted("DTDAForest", trees):
 		return []
@@ -154,6 +173,7 @@ func predict(newX) -> Array:
 		pred.push_back(_combine(row))
 	return pred
 
+## The trained model as a dictionary, what [method DTDATools.save] writes.
 func to_dict() -> Dictionary:
 	if not _check_fitted("DTDAForest", trees, "save()"):
 		return {}
@@ -171,6 +191,8 @@ func to_dict() -> Dictionary:
 		"trees": saved,
 	}
 
+## Takes a model written by [method to_dict]. Answers false, and changes nothing, when it cannot be
+## used.
 func from_dict(data) -> bool:
 	if not _check_model_name(data, "DTDAForest"):
 		return false

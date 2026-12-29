@@ -1,13 +1,18 @@
 extends DTDATools
 
 class_name DTDAKNN
+## Answers the most frequent label among the closest training rows.
+##
+## Nothing is computed while training, everything while predicting, so it suits small training
+## sets. The distance mixes every column: scale them with a [DTDAScaler] when their units differ.
 
 var X
 var Y
 var num_neighbors: int
 
-func _init(n: int) -> void:
-	num_neighbors=n
+## [param neighbors] is how many of the closest rows vote.
+func _init(neighbors: int = 3) -> void:
+	num_neighbors = neighbors
 
 func _euclidean_distance(row1, row2) -> float:
 	var distance: float = 0.0
@@ -31,6 +36,8 @@ func _get_neighbors(test_row) -> Array:
 		neighbors.push_back(distances[u][0])
 	return neighbors
 
+## Keeps [param newX], a list of rows of numbers, and [param newY], one label per row, of any type.
+## Answers false, and leaves the model as it was, when the data cannot be used.
 func fit(newX, newY) -> bool:
 	# the rows are weighed before a single field is written: a fit that took them as they came would
 	# leave a working model holding a nan, or half rewritten by a raise in the middle
@@ -57,6 +64,7 @@ func _majority_vote(output_values):
 			best_count = counts[value]
 	return tempPred
 
+## One label per row of [param newX]. On a tie, the closest neighbour wins.
 func predict(newX) -> Array:
 	if not _check_fitted("DTDAKNN", X):
 		return []
@@ -69,6 +77,7 @@ func predict(newX) -> Array:
 		pred.push_back(_majority_vote(output_values))
 	return pred
 
+## The trained model as a dictionary, what [method DTDATools.save] writes.
 func to_dict():
 	if not _check_fitted("DTDAKNN", X, "save()"):
 		return {}
@@ -80,6 +89,8 @@ func to_dict():
 		"Y": Y,
 	}
 
+## Takes a model written by [method to_dict]. Answers false, and changes nothing, when it cannot be
+## used.
 func from_dict(data):
 	if not _check_model_name(data, "DTDAKNN"):
 		return false

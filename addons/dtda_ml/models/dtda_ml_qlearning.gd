@@ -1,6 +1,10 @@
 extends DTDATools
 
 class_name DTDAQLearning
+## An agent that learns by playing which action pays off in each state.
+##
+## There is no training set: call [method choose_action], play the move, then tell [method learn]
+## what it brought. States and actions can be any value whose text is unique.
 
 # Tabular Q-learning: no training set, the agent improves from the transitions it is fed.
 # States and actions are free values, keyed by str() so a table survives JSON unchanged: two
@@ -33,6 +37,10 @@ var actions_seen
 var rng: RandomNumberGenerator
 var start_seed
 
+## [param q_learning_rate] is how much one move changes what is known, [param q_discount_factor]
+## how much the future counts against the present. The agent explores at random with a probability
+## of [param q_exploration_rate], multiplied by [param q_exploration_decay] at each [method
+## decay_exploration] and never under [param q_min_exploration_rate].
 func _init(
 	q_learning_rate: float = 0.1,
 	q_discount_factor: float = 0.9,
@@ -54,7 +62,8 @@ func _init(
 func _key(value) -> String:
 	return str(value)
 
-# fix the random draws for a reproducible run; reset() replays this same seed
+## Fixes the random draws, so that the same game gives the same agent again. [method reset] replays
+## the same seed.
 func set_seed(value: int) -> void:
 	start_seed = value
 	rng.seed = value
@@ -64,6 +73,7 @@ func _as_list(valid_actions) -> Array:
 		return []
 	return valid_actions
 
+## What the agent expects from [param action] in [param state], 0.0 when it does not know.
 func get_q(state, action) -> float:
 	if q_table == null:
 		return 0.0
@@ -110,6 +120,8 @@ func _best_action(state, valid_actions):
 
 # epsilon-greedy; on a state never met every q is 0, a tie, so the first action of the list comes
 # out
+## The action to play while learning, among [param valid_actions]: sometimes at random, otherwise
+## the best known.
 func choose_action(state, valid_actions):
 	if valid_actions == null or valid_actions.size() == 0:
 		push_error("DTDAQLearning: choose_action() called without any valid action")
@@ -121,6 +133,10 @@ func choose_action(state, valid_actions):
 
 # Bellman: Q(s, a) += lr * (reward + gamma * max Q(s', a') - Q(s, a)); a terminal transition has no
 # future, its target is the reward alone
+## Learns from one move: [param action] played in [param state] brought [param reward] and led to
+## [param next_state]. [param next_actions] restricts what can be played there. Pass [param done]
+## as true on the last move of an episode. Answers the new value, or null when the reward cannot be
+## used.
 func learn(state, action, reward, next_state, next_actions = [], done = false):
 # a nan reward answers false to every comparison, leaving predict() unable to name a best action
 # here: refuse, answer null, keep the cell
@@ -140,6 +156,8 @@ func learn(state, action, reward, next_state, next_actions = [], done = false):
 	q_table[state_key][action_key] = current + learning_rate * (target - current)
 	return q_table[state_key][action_key]
 
+## The best known action in [param state], without exploring: what to call once the agent is
+## trained. Answers null for a state it never met.
 func predict(state, valid_actions = []):
 	if not _check_fitted("DTDAQLearning", q_table):
 		return null
@@ -157,12 +175,15 @@ func predict(state, valid_actions = []):
 		return null
 	return _best_action(state, candidates)
 
-# epsilon stays in [min_exploration_rate, 1] whatever the decay
+## Explores a little less from now on, to call at the end of an episode. Answers the new
+## probability.
 func decay_exploration() -> float:
 	exploration_rate = max(min_exploration_rate, exploration_rate * exploration_decay)
 	exploration_rate = clamp(exploration_rate, 0.0, 1.0)
 	return exploration_rate
 
+## Forgets everything learned, and goes back to the first exploration rate and to the start of the
+## seed given to [method set_seed].
 func reset() -> void:
 	q_table = null
 	actions_seen = {}
@@ -195,6 +216,7 @@ func _action_from_key(action_key, label):
 		_:
 			return action_key
 
+## The trained model as a dictionary, what [method DTDATools.save] writes.
 func to_dict() -> Dictionary:
 	if not _check_fitted("DTDAQLearning", q_table, "save()"):
 		return {}
@@ -212,6 +234,8 @@ func to_dict() -> Dictionary:
 		"actions": _actions_to_dict(),
 	}
 
+## Takes a model written by [method to_dict]. Answers false, and changes nothing, when it cannot be
+## used.
 func from_dict(data) -> bool:
 	if not _check_model_name(data, "DTDAQLearning"):
 		return false

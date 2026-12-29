@@ -3,7 +3,7 @@
 # kept as wrappers so nothing already written breaks. This suite drives every one of those wrappers:
 # the day one is dropped by accident, it says so.
 
-const PLAN = 55
+const PLAN = 56
 
 const X = [[1.0, 2.0], [2.0, 1.0], [8.0, 9.0], [9.0, 8.0], [3.0, 3.0], [7.0, 7.0]]
 const Y = [0, 0, 1, 1, 0, 1]
@@ -13,6 +13,23 @@ const PROBE = [[2.0, 2.0], [8.5, 8.5]]
 class Overrider extends DTDAKMeans:
 	func predict(newX):
 		return ["the override answered"]
+
+# the editor builds its help from the ## lines, and a method without one is listed bare. MLTools is
+# left out: a file of two lines cannot hold a comment under the ceiling
+func _undocumented():
+	var bare = []
+	for folder in ["res://addons/dtda_ml/", "res://addons/dtda_ml/models/"]:
+		for file in DirAccess.get_files_at(folder):
+			if not file.ends_with(".gd") or file.ends_with("_compat.gd"):
+				continue
+			var lines = FileAccess.get_file_as_string(folder + file).split("\n")
+			for i in range(1, lines.size()):
+				if lines[i - 1].begins_with("class_name") and not lines[i].begins_with("##"):
+					bare.push_back(file)
+				var public = lines[i].begins_with("func ") and not lines[i].begins_with("func _")
+				if (public or lines[i].begins_with("func _init(")) and not lines[i - 1].begins_with("##"):
+					bare.push_back("%s %s" % [file, lines[i]])
+	return bare
 
 func _run(t):
 	var ml = DTDATools.new()
@@ -29,6 +46,8 @@ func _run(t):
 	# to compile the comparison at all, which is a firmer answer than false
 	var boxed = [DTDAKNN.new(1)]
 	t.check_equal("a model is no longer an MLTools", boxed[0] is MLTools, false)
+
+	t.check_equal("every class and every method a user calls has its editor help", _undocumented(), [])
 
 	t.section("Names, the toolbox methods")
 	t.check_near("_get_perf", ml._get_perf([1, 0], [1, 0], 0), ml.get_perf([1, 0], [1, 0], 0))

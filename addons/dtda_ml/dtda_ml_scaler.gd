@@ -1,9 +1,13 @@
 extends DTDATools
 
 class_name DTDAScaler
+## Brings the columns of a table to a comparable scale.
+##
+## The regressions, the SVM and K-Means already use one inside, so it is only needed in front of a
+## KNN or for data of your own.
 
-# STANDARD centers each column on its mean and divides by its standard deviation, MINMAX brings it
-# into [0, 1]
+## STANDARD centres each column on its mean and divides it by its standard deviation, MINMAX brings
+## it between 0 and 1.
 enum { STANDARD, MINMAX }
 
 var mode: int
@@ -11,9 +15,11 @@ var mode: int
 var offsets
 var scales
 
+## [param scaler_mode] is STANDARD or MINMAX.
 func _init(scaler_mode: int = STANDARD) -> void:
 	mode = scaler_mode
 
+## Learns the scale of every column of [param X].
 func fit(X) -> bool:
 	if X.size() == 0:
 		push_error("DTDAScaler: fit() called with no data")
@@ -35,6 +41,7 @@ func fit(X) -> bool:
 			scales.push_back(_std_array(column))
 	return true
 
+## The rows brought to the learned scale.
 func transform(X) -> Array:
 	if not _check_fitted("DTDAScaler", offsets, "transform()"):
 		return []
@@ -45,10 +52,12 @@ func transform(X) -> Array:
 			matrix[i].push_back((X[i][u] - offsets[u]) / scales[u])
 	return matrix
 
+## [method fit] then [method transform] on the same rows.
 func fit_transform(X) -> Array:
 	fit(X)
 	return transform(X)
 
+## Scaled rows brought back to their original unit.
 func inverse_transform(X) -> Array:
 	if not _check_fitted("DTDAScaler", offsets, "inverse_transform()"):
 		return []
@@ -59,6 +68,7 @@ func inverse_transform(X) -> Array:
 			matrix[i].push_back(X[i][u] * scales[u] + offsets[u])
 	return matrix
 
+## The learned scale as a dictionary, saved inside the models that use one.
 func to_dict() -> Dictionary:
 	return {
 		"mode": mode,
@@ -70,6 +80,8 @@ func to_dict() -> Dictionary:
 # the other or a zero scale used to load without a word and fall apart at the first prediction, or
 # answer inf. Nothing is written into the scaler until the whole dictionary has been read, so a
 # refused one leaves a working scaler exactly as it was.
+## Takes a model written by [method to_dict]. Answers false, and changes nothing, when it cannot be
+## used.
 func from_dict(data) -> bool:
 	var saved_offsets = data.get("offsets")
 	var saved_scales = data.get("scales")

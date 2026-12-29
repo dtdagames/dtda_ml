@@ -1,6 +1,10 @@
 extends DTDATools
 
 class_name DTDALogReg
+## Tells two classes apart, labelled 0 and 1, and says how sure it is.
+##
+## [method predict] answers the class, [method predict_proba] the probability of class 1. The
+## columns are scaled inside.
 
 var m: int = 0
 var n: int = 0
@@ -12,9 +16,11 @@ var X
 var Y
 var scaler
 
-func _init(newRate: float, newIterations: int) -> void:
-	rate = newRate
-	iterations = newIterations
+## [param learning_rate] is the size of a step of the descent, [param n_iters] how many are taken.
+## Too few of them, or too small, keep the probabilities close to 0.5.
+func _init(learning_rate: float = 0.1, n_iters: int = 1000) -> void:
+	rate = learning_rate
+	iterations = n_iters
 
 # one round of the descent, on the weights the work is holding rather than the ones the model is
 # still answering with
@@ -33,6 +39,8 @@ func _update_weights(work: Dictionary) -> void:
 	work["W"] = _substract_arrays(work["W"], dWrate)
 	work["b"] = work["b"] - (rate * dB)
 
+## Starts the same training as [method fit], to be taken one slice at a time with [method
+## DTDATools.fit_step]. Answers false when the data cannot be used.
 func fit_begin(newX, newY) -> bool:
 	# the rows are weighed before a single field is written: a fit that took them as they came would
 	# leave a working model holding a nan, or half rewritten by a raise in the middle
@@ -62,6 +70,7 @@ func fit_begin(newX, newY) -> bool:
 func _model_name() -> String:
 	return "DTDALogReg"
 
+## One round of the descent. See [method DTDATools.fit_step].
 func fit_step() -> float:
 	if _fit_work == null:
 		push_error("DTDALogReg: fit_step() called with no training under way")
@@ -82,6 +91,8 @@ func fit_step() -> float:
 	_fit_work = null
 	return 1.0
 
+## Trains on [param newX], a list of rows of numbers, and [param newY], a 0 or a 1 per row. Answers
+## false, and leaves the model as it was, when the data cannot be used.
 func fit(newX, newY) -> bool:
 	if not fit_begin(newX, newY):
 		return false
@@ -96,15 +107,19 @@ func _sigmoid(newX, newW, newB) -> Array:
 	var expXWb1 = _add_arrays_const(expXWb, 1)
 	return _divide_inverse_array_coef(expXWb1, 1)
 
+## The class of each row of [param newX], 0.0 or 1.0.
 func predict(newX) -> Array:
 	if not _check_fitted("DTDALogReg", W):
 		return []
-	var Z = _sigmoid(scaler.transform(newX), W, b)
-	var matrix = []
-	for i in Z:
-		matrix.push_back(round(i))
-	return matrix
+	return predict_proba(newX).map(func(probability): return round(probability))
 
+## The probability that each row of [param newX] belongs to class 1, from 0.0 to 1.0.
+func predict_proba(newX) -> Array:
+	if not _check_fitted("DTDALogReg", W, "predict_proba()"):
+		return []
+	return _sigmoid(scaler.transform(newX), W, b)
+
+## The trained model as a dictionary, what [method DTDATools.save] writes.
 func to_dict():
 	if not _check_fitted("DTDALogReg", W, "save()"):
 		return {}
@@ -118,6 +133,8 @@ func to_dict():
 		"scaler": scaler.to_dict(),
 	}
 
+## Takes a model written by [method to_dict]. Answers false, and changes nothing, when it cannot be
+## used.
 func from_dict(data):
 	if not _check_model_name(data, "DTDALogReg"):
 		return false

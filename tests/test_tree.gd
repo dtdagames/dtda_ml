@@ -1,4 +1,4 @@
-const PLAN = 25
+const PLAN = 34
 const PATH = "user://dtda_ml_test_tree.json"
 
 # a file DTDATree reads from end to end, so every call below is wrong in exactly one field: two
@@ -16,6 +16,31 @@ func _grown(depth, min_split, tree_mode, rows, labels, features = 0, seed_value 
 	tree.set_seed(seed_value)
 	tree.fit(rows, labels)
 	return tree
+
+# what a cut leaves behind, by the plain definition: both sides weighed in full
+func _cost(tree, feature, threshold):
+	var sides = [[], []]
+	for i in tree.X.size():
+		sides[0 if tree.X[i][feature] <= threshold else 1].push_back(i)
+	return sides.map(func(side): return side.size() * tree._impurity(side)).reduce(
+		func(a, b): return a + b
+	)
+
+# how far the root is from the best cut there is, every column and every value tried
+func _missed_by(tree_mode, labels):
+	var rows = range(40).map(func(i): return [(i * 37 + 5) % 41, (i * 23 + 7) % 11 / 4.0, i % 3])
+	var tree = _grown(1, 2, tree_mode, rows, labels)
+	var best = INF
+	for feature in 3:
+		for row in rows:
+			if rows.any(func(other): return other[feature] > row[feature]):
+				best = min(best, _cost(tree, feature, row[feature]))
+	return _cost(tree, tree.root["feature"], tree.root["threshold"]) - best
+
+func _branch(changes):
+	var node = {"feature": 0.0, "threshold": 1.5, "left": {"leaf": 1}, "right": {"leaf": 2}}
+	node.merge(changes, true)
+	return node
 
 func _run(t):
 	t.section("Decision tree (the errors further down are expected)")
@@ -57,6 +82,44 @@ func _run(t):
 		cut_tree.root["threshold"],
 		4.5,
 		0.0
+	)
+	t.check_near_array(
+		"no cut does better than the one chosen, on either measure, integer or not, repeated or not",
+		[
+			_missed_by(
+				DTDATree.CLASSIFIER, range(40).map(func(i): return ["a", "b", "c"][(i * i + i / 7) % 3])
+			),
+			_missed_by(DTDATree.REGRESSOR, range(40).map(func(i): return 1000000 + (i * 29) % 17 + i))
+		],
+		[0.0, 0.0],
+		0.000001
+	)
+	t.check_equal(
+		"a column mixing integers and floats is sorted by value, not by type",
+		_grown(
+			1, 2, DTDATree.CLASSIFIER, [[5], [1.0], [3], [2.0], [0], [4.5]], [1, 0, 1, 0, 0, 1]
+		).predict([[5], [1.0], [3], [2.0], [0], [4.5]]),
+		[1, 0, 1, 0, 0, 1]
+	)
+	# the second column cuts exactly as well with its sides swapped, and only rounding tells them apart
+	t.check_equal(
+		"between two cuts of equal worth the first column keeps it",
+		_grown(1, 2, DTDATree.REGRESSOR, [[0, 1], [1, 0]], [0.6, 0.2]).root["feature"],
+		0
+	)
+	t.check_equal(
+		"two values are told apart even when their middle rounds onto the upper one, or overflows",
+		[[1.0 + pow(2, -52), 1.0 + pow(2, -51)], [-1.7e308, -1.0e308], [1.0e308, 1.7e308]].map(
+			func(pair): return _grown(
+				1, 2, DTDATree.CLASSIFIER, [[pair[0]], [pair[1]]], [0, 1]
+			).predict([[pair[0]], [pair[1]]])
+		),
+		[[0, 1], [0, 1], [0, 1]]
+	)
+	var again = _grown(1, 2, DTDATree.CLASSIFIER, [[0], [1], [2], [3]], [0, 0, 0, 1])
+	again.fit([[0], [1], [2], [3]], [0, 1, 1, 1])
+	t.check_near(
+		"a second training counts its own labels, not the first ones", again.root["threshold"], 0.5, 0.0
 	)
 	t.check(
 		"max_depth 1 leaves nothing but leaves one level down",
@@ -150,3 +213,34 @@ func _run(t):
 		"a refused file leaves the growth limits alone", [tree.max_depth, tree.min_samples_split], [3, 2]
 	)
 	t.check_equal("and leaves the tree predicting as before", tree.predict(X), y)
+	# a regressor, so a mode written before the refusal would show: every file here says classifier
+	var standing = _grown(4, 3, DTDATree.REGRESSOR, [[1.0], [2.0], [3.0], [4.0]], [10, 20, 30, 40])
+	var kept = standing.to_dict()
+	t.check_equal(
+		"_load refuses a mode or a growth limit it cannot use",
+		[
+			_but("mode", 7), _but("mode", "regression"), _but("max_depth", null),
+			_but("min_samples_split", "two"), _but("max_features", NAN)
+		].map(func(file): return standing.from_dict(file)),
+		[false, false, false, false, false]
+	)
+	var regressing = _but("root", _branch({"right": {"leaf": "red"}}))
+	regressing["mode"] = DTDATree.REGRESSOR
+	t.check_equal(
+		"and any node a prediction would trip on, however deep, or a leaf a regressor cannot add up",
+		[standing.from_dict(regressing)] + [
+			{}, _branch({"feature": -1}), _branch({"feature": 0.5}), _branch({"feature": "x"}),
+			_branch({"threshold": null}), _branch({"left": ["leaf"]}),
+			_branch({"right": _branch({"left": {}})})
+		].map(func(node): return standing.from_dict(_but("root", node))),
+		[false, false, false, false, false, false, false, false]
+	)
+	t.check_equal("none of them moved the tree", standing.to_dict(), kept)
+	t.check_equal(
+		"a sound file hands over its three limits",
+		[
+			standing.from_dict(_but("max_features", 2)), standing.max_depth, standing.min_samples_split,
+			standing.max_features
+		],
+		[true, 99, 77, 2]
+	)
