@@ -1,4 +1,8 @@
 class_name DTDATools
+## What every model shares: saving, loading, training a slice at a time, and the scores.
+##
+## Create one on its own to score predictions, for example [code]DTDATools.new().accuracy(y_pred,
+## y_test)[/code].
 
 # fit() runs to the end before it returns, which on a forest of 25 trees is several seconds:
 # a frozen frame, and a game cannot afford one. The same training can be taken a slice at a
@@ -14,19 +18,24 @@ class_name DTDATools
 # refused fit and a refused file, applied to time.
 var _fit_work = null
 
+## True between [method fit_begin] and the last [method fit_step].
 func is_fitting() -> bool:
 	return _fit_work != null
 
-# throw the work away; the model is the one it was before fit_begin()
+## Abandons the training under way. The model stays the one it was before [method fit_begin].
 func fit_cancel() -> void:
 	_fit_work = null
 
 # a model that has no stepped training says so rather than looping for ever
+## Runs one slice of the training started by [method fit_begin] and answers its progress, from 0.0
+## to 1.0. The model only changes on the last slice.
 func fit_step() -> float:
 	push_error("%s: this model trains in one go, it has no fit_step()" % _model_name())
 	_fit_work = null
 	return 1.0
 
+## Starts a training to be taken one slice at a time. The base version reports an error and answers
+## false: the model trains in one go.
 func fit_begin(_newX, _newY) -> bool:
 	push_error("%s: this model trains in one go, it has no fit_begin()" % _model_name())
 	return false
@@ -52,7 +61,8 @@ func _check_pair(caller: String, y_pred, y_test) -> bool:
 		return false
 	return true
 
-# type : 0 KNN, 1 linear reg, 2 logistic reg, 3 SVM
+## The percentage of right answers, for the outputs of a given model. [param type] is 0 for a KNN,
+## 1 for a linear regression, 2 for a logistic regression, 3 for an SVM.
 func get_perf(y_pred, y_test, type: int) -> float:
 	if not _check_pair("get_perf()", y_pred, y_test):
 		return 0.0
@@ -74,6 +84,7 @@ func get_perf(y_pred, y_test, type: int) -> float:
 	
 	return snapped(float(correctly_classified) / float(count) *100, 0.01)
 
+## The same list with every value turned into an integer.
 func array_to_int(arr) -> Array:
 	var tempData = []
 	for i in arr:
@@ -107,12 +118,14 @@ func _sign_array(x) -> Array:
 		matrix.push_back(row)
 	return matrix
 
+## One column of a table, as a list.
 func get_variable(tempData, tempColumnId: int) -> Array:
 	var newData = []
 	for row in tempData:
 		newData.push_back(row[tempColumnId])
 	return newData
 
+## The same table without one of its columns.
 func drop_variable(tempData, tempColumnId: int) -> Array:
 	var newData = []
 	for i in tempData.size():
@@ -242,6 +255,7 @@ func _matrix_to_column(x) -> Array:
 		column.push_back(x[i][0])
 	return column
 
+## The percentage of predictions equal to the expected label, from 0 to 100.
 func accuracy(y_pred, y_test) -> float:
 	if not _check_pair("accuracy()", y_pred, y_test):
 		return 0.0
@@ -251,7 +265,8 @@ func accuracy(y_pred, y_test) -> float:
 			correct += 1
 	return snapped(float(correct) / float(y_pred.size()) * 100, 0.01)
 
-# true/false positives and negatives around a given positive label
+## How many predictions are true and false positives and negatives, under the keys tp, fp, tn and
+## fn. [param positive] is the label that counts as positive.
 func confusion_matrix(y_pred, y_test, positive = 1) -> Dictionary:
 	if not _check_pair("confusion_matrix()", y_pred, y_test):
 		return {}
@@ -269,6 +284,7 @@ func confusion_matrix(y_pred, y_test, positive = 1) -> Dictionary:
 			counts["tn"] += 1
 	return counts
 
+## Among the rows predicted positive, the share that really is, from 0 to 1.
 func precision(y_pred, y_test, positive = 1) -> float:
 	var counts = confusion_matrix(y_pred, y_test, positive)
 	if counts.is_empty():
@@ -279,6 +295,7 @@ func precision(y_pred, y_test, positive = 1) -> float:
 		return 0.0
 	return snapped(float(counts["tp"]) / float(predicted), 0.0001)
 
+## Among the rows really positive, the share that was found, from 0 to 1.
 func recall(y_pred, y_test, positive = 1) -> float:
 	var counts = confusion_matrix(y_pred, y_test, positive)
 	if counts.is_empty():
@@ -288,6 +305,7 @@ func recall(y_pred, y_test, positive = 1) -> float:
 		return 0.0
 	return snapped(float(counts["tp"]) / float(actual), 0.0001)
 
+## The balance between [method precision] and [method recall], from 0 to 1.
 func f1_score(y_pred, y_test, positive = 1) -> float:
 	var p = precision(y_pred, y_test, positive)
 	var r = recall(y_pred, y_test, positive)
@@ -295,6 +313,7 @@ func f1_score(y_pred, y_test, positive = 1) -> float:
 		return 0.0
 	return snapped(2 * p * r / (p + r), 0.0001)
 
+## The mean of the squared errors.
 func mse(y_pred, y_test) -> float:
 	if not _check_pair("mse()", y_pred, y_test):
 		return 0.0
@@ -303,11 +322,11 @@ func mse(y_pred, y_test) -> float:
 		total += (y_test[i] - y_pred[i])**2
 	return total / float(y_pred.size())
 
-# root mean squared error, in the unit of the target
+## The root of [method mse], in the unit of the target.
 func rmse(y_pred, y_test) -> float:
 	return sqrt(mse(y_pred, y_test))
 
-# mean absolute error, less sensitive to outliers than the RMSE
+## The mean of the absolute errors, less sensitive to outliers than [method rmse].
 func mae(y_pred, y_test) -> float:
 	if not _check_pair("mae()", y_pred, y_test):
 		return 0.0
@@ -316,8 +335,8 @@ func mae(y_pred, y_test) -> float:
 		total += abs(y_test[i] - y_pred[i])
 	return total / float(y_pred.size())
 
-# share of the variance explained, 1.0 a perfect fit; worse than always answering the mean scores
-# below 0
+## The share of the variance explained: 1.0 is a perfect fit, and below 0 is worse than always
+## answering the mean.
 func r2_score(y_pred, y_test) -> float:
 	if not _check_pair("r2_score()", y_pred, y_test):
 		return 0.0
@@ -332,10 +351,13 @@ func r2_score(y_pred, y_test) -> float:
 		return 0.0
 	return snapped(1.0 - residual / total, 0.0001)
 
+## The trained model as a dictionary, what [method save] writes.
 func to_dict() -> Dictionary:
 	push_error("DTDATools: this class cannot be saved")
 	return {}
 
+## Takes a model written by [method to_dict]. Answers false, and changes nothing, when it cannot be
+## used.
 func from_dict(_data) -> bool:
 	push_error("DTDATools: this class cannot be loaded")
 	return false
@@ -413,11 +435,11 @@ func _check_model_name(data, expected: String) -> bool:
 		return false
 	return true
 
-# write a trained model to a JSON file, returns true on success; use a user:// path, res:// is read
-# only once the game is exported.
 # No self. on the calls to this one, and that is not an oversight: there is no global save()
 # for a bare save(path) to reach, so it finds this method. Its neighbour load() has a global
 # of the same name, which wins, and every call to it is qualified for that reason alone.
+## Writes the trained model to a JSON file and answers true on success. Use a user:// path: res://
+## is read only once the game is exported.
 func save(path: String) -> bool:
 	var data = to_dict()
 	if data.is_empty():
@@ -431,6 +453,8 @@ func save(path: String) -> bool:
 	file.close()
 	return true
 
+## Reads a model written by [method save]. Answers false, and changes nothing, when the file cannot
+## be used.
 func load(path: String) -> bool:
 	if not FileAccess.file_exists(path):
 		push_error("DTDATools: %s does not exist" % path)

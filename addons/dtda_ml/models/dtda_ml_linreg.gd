@@ -1,6 +1,9 @@
 extends DTDATools
 
 class_name DTDALinReg
+## Predicts a number from a weighted sum of the columns, by gradient descent.
+##
+## Columns and target are scaled inside, and the predictions come back in the unit of the target.
 
 var m: int = 0
 var n: int = 0
@@ -14,9 +17,10 @@ var Y
 var x_scaler
 var y_scaler
 
-func _init(newRate: float, newIterations: int) -> void:
-	rate = newRate
-	iterations = newIterations
+## [param learning_rate] is the size of a step of the descent, [param n_iters] how many are taken.
+func _init(learning_rate: float = 0.01, n_iters: int = 1000) -> void:
+	rate = learning_rate
+	iterations = n_iters
 
 func _predict_scaled(scaledX, useW, useB) -> Array:
 	var dotXW = _dot_product(scaledX, useW)
@@ -39,6 +43,8 @@ func _update_weights(work: Dictionary) -> void:
 	work["W"] = _substract_arrays(work["W"], dWrate)
 	work["b"] = work["b"] - (rate * dB)
 
+## Starts the same training as [method fit], to be taken one slice at a time with [method
+## DTDATools.fit_step]. Answers false when the data cannot be used.
 func fit_begin(newX, newY) -> bool:
 	# the rows are weighed before a single field is written: a fit that took them as they came would
 	# leave a working model holding a nan, or half rewritten by a raise in the middle
@@ -69,6 +75,7 @@ func fit_begin(newX, newY) -> bool:
 func _model_name() -> String:
 	return "DTDALinReg"
 
+## One round of the descent. See [method DTDATools.fit_step].
 func fit_step() -> float:
 	if _fit_work == null:
 		push_error("DTDALinReg: fit_step() called with no training under way")
@@ -90,11 +97,14 @@ func fit_step() -> float:
 	_fit_work = null
 	return 1.0
 
+## Trains on [param newX], a list of rows of numbers, and [param newY], one number per row. Answers
+## false, and leaves the model as it was, when the data cannot be used.
 func fit(newX, newY) -> bool:
 	if not fit_begin(newX, newY):
 		return false
 	return _fit_every_step()
 
+## One number per row of [param newX].
 func predict(newX) -> Array:
 	if not _check_fitted("DTDALinReg", W):
 		return []
@@ -102,6 +112,7 @@ func predict(newX) -> Array:
 	# back to the unit of the training target
 	return _matrix_to_column(y_scaler.inverse_transform(_column_to_matrix(pred)))
 
+## The trained model as a dictionary, what [method DTDATools.save] writes.
 func to_dict():
 	if not _check_fitted("DTDALinReg", W, "save()"):
 		return {}
@@ -116,6 +127,8 @@ func to_dict():
 		"y_scaler": y_scaler.to_dict(),
 	}
 
+## Takes a model written by [method to_dict]. Answers false, and changes nothing, when it cannot be
+## used.
 func from_dict(data):
 	if not _check_model_name(data, "DTDALinReg"):
 		return false

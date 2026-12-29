@@ -1,6 +1,9 @@
 extends DTDATools
 
 class_name DTDASVM
+## Tells two classes apart by the widest margin between them.
+##
+## Trained on labels 0 or -1 and 1, it answers -1 or 1. The columns are scaled inside.
 
 var m: int = 0
 var n: int = 0
@@ -11,11 +14,15 @@ var W
 var b
 var scaler
 
+## [param learning_rate] is the size of a step of the descent, [param lambda_param] how much a wide
+## margin matters against a misplaced row, [param n_iters] how many passes are made over the rows.
 func _init(learning_rate: float = 0.01, lambda_param: float = 0.01, n_iters: int = 1000) -> void:
 	lr = learning_rate
 	lambda = lambda_param
 	iter = n_iters
 
+## Starts the same training as [method fit], to be taken one slice at a time with [method
+## DTDATools.fit_step]. Answers false when the data cannot be used.
 func fit_begin(newX, newY) -> bool:
 	# the rows are weighed before a single field is written: a fit that took them as they came would
 	# leave a working model holding a nan, or half rewritten by a raise in the middle
@@ -48,6 +55,7 @@ func fit_begin(newX, newY) -> bool:
 func _model_name() -> String:
 	return "DTDASVM"
 
+## One pass over the rows. See [method DTDATools.fit_step].
 func fit_step() -> float:
 	if _fit_work == null:
 		push_error("DTDASVM: fit_step() called with no training under way")
@@ -66,6 +74,8 @@ func fit_step() -> float:
 	_fit_work = null
 	return 1.0
 
+## Trains on [param newX], a list of rows of numbers, and [param newY], one label per row. Answers
+## false, and leaves the model as it was, when the data cannot be used.
 func fit(newX, newY) -> bool:
 	if not fit_begin(newX, newY):
 		return false
@@ -95,6 +105,7 @@ func _one_pass(work: Dictionary) -> void:
 	work["W"] = W
 	work["b"] = b
 
+## The class of each row of [param newX], -1 or 1.
 func predict(newX) -> Array:
 	if not _check_fitted("DTDASVM", W):
 		return []
@@ -102,6 +113,7 @@ func predict(newX) -> Array:
 	var predY = _sub_arrays_const(dotXW, b)
 	return _sign_array(predY)
 
+## The trained model as a dictionary, what [method DTDATools.save] writes.
 func to_dict():
 	if not _check_fitted("DTDASVM", W, "save()"):
 		return {}
@@ -116,6 +128,8 @@ func to_dict():
 		"scaler": scaler.to_dict(),
 	}
 
+## Takes a model written by [method to_dict]. Answers false, and changes nothing, when it cannot be
+## used.
 func from_dict(data):
 	if not _check_model_name(data, "DTDASVM"):
 		return false

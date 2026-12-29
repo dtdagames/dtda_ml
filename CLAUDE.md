@@ -58,7 +58,7 @@ How the figures are built, so nobody argues with them:
 
 ### One named exception
 
-`tests/test_forest.gd` stands at 221 non-empty lines against a budget of 165,
+`tests/test_forest.gd` stands at 221 non-empty lines against a budget of 181,
 and stays there. The ruler grants it by name, in the `EXCEPTIONS` table.
 
 The measure behind it: 40 mutations of `dtda_ml_forest.gd`, each applied alone

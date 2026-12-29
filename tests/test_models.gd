@@ -1,5 +1,5 @@
 
-const PLAN = 38
+const PLAN = 42
 
 const DATA_KNN = [
 	[2, 4, 2, 1, 0, 0, 3], [2, 2, 4, 0, 0, 0, 4], [4, 2, 1, 1, 0, 1, 5], [2, 2, 4, 0, 1, 1, 6]
@@ -138,6 +138,25 @@ func _run(t):
 	var y_log = ml.get_variable(DATA_LOGR, 6)
 	var logreg = _fitted(DTDALogReg.new(0.01, 1000), X_log, y_log)
 	t.check_near_array("separates the training set", logreg.predict(X_log), y_log)
+	# weights written by hand, so the probabilities are known: log(3) is worth three chances in four
+	var sure = DTDALogReg.new()
+	_load_written(_file("DTDALogReg", '"W": [1.0], "b": 0.0, ' + ONE_OK), sure)
+	t.check_near_array(
+		"predict_proba answers the probability of class 1, and stays in range far from the frontier",
+		sure.predict_proba([[0.0], [log(3.0)], [-log(3.0)], [-1000.0], [1000.0]]),
+		[0.5, 0.75, 0.25, 0.0, 1.0]
+	)
+	# 3 rows out of 10 on one side and 8 on the other: a descent that has not settled sits closer to
+	# 0.5, which the classes alone never show
+	var shares = range(20).map(func(i): return 1 if i < 3 or i >= 12 else 0)
+	t.check_near_array(
+		"trained on its default settings, it answers the shares the rows really hold",
+		_fitted(
+			DTDALogReg.new(), range(20).map(func(i): return [i / 10]), shares
+		).predict_proba([[0], [1]]),
+		[0.3, 0.8],
+		0.01
+	)
 	# without standardization exp() overflows here
 	var big_log = _fitted(DTDALogReg.new(0.01, 1000), _scale_rows(X_log, 1000), y_log)
 	t.check_near_array(
@@ -296,4 +315,13 @@ func _run(t):
 	t.check_equal(
 		"a fit that goes through answers true", DTDAKNN.new(1).fit([[0.0], [1.0]], [5, 9]), true
 	)
+	t.check_equal(
+		"every model can be built without a setting",
+		[
+			DTDAKNN.new().num_neighbors, DTDALinReg.new().rate, DTDALinReg.new().iterations,
+			DTDALogReg.new().rate, DTDALogReg.new().iterations
+		],
+		[3, 0.01, 1000, 0.1, 1000]
+	)
+	t.check_empty("predict_proba before fit", DTDALogReg.new().predict_proba([[1]]))
 	t.check_empty("KNN _predict before _fit", DTDAKNN.new(3).predict([[1]]))

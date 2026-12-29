@@ -97,9 +97,10 @@ func _logreg_example():
 		1,
 	]
 	
-	var logreg = DTDALogReg.new(0.01, 1000)
+	var logreg = DTDALogReg.new()
 	logreg.fit(X_train, Y_train)
 	print("Logistic Regression predictions: ", logreg.predict(X_test))
+	print("Logistic Regression probabilities of class 1: ", logreg.predict_proba(X_test))
 	print("Logistic Regression score: ", mltools.get_perf(logreg.predict(X_test), y_test, 2), "%")
 
 func _svm_example():

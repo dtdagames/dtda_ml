@@ -47,6 +47,8 @@ Every method used to carry a leading underscore, which in Godot marks a method a
 
 One consequence is worth spelling out for anyone who extended a model before this release, because nothing in the code says it: the library now calls the plain names among themselves, and dynamic dispatch follows the name that is called. Measured on `DTDAKMeans`: `fit_predict()` calls `predict()`, so a subclass that overrides `_predict()` gets the base grouping back and its override never runs. Move the override to `predict()` and the two spellings agree again, the internal call reaching it because it calls `predict()`, and a caller that still writes `model._predict(X)` reaching it too, the older name forwarding to the overridden one. The same was measured on three more pairs, the underscored override passed over each time and reached again once moved to the plain name: `save()` reaching `to_dict()` and `load()` reaching `from_dict()`, which live in `DTDATools` and so behave that way on every model, and `DTDAScaler.fit_transform()` reaching `fit()` and `transform()`, measured on that class alone. Those are the pairs checked; wherever else the library calls a plain name among itself, expect the same and verify it rather than assume either way.
 
+Every method is described in the editor itself: press F1 and look a class up, DTDATree for instance, or hover a call in the script editor.
+
 The six supervised ones can be scored with the usual metrics. K-Means has no labels to be scored against and reports its inertia instead. Every model can be saved to a JSON file to be reloaded later.
 
 
@@ -162,7 +164,7 @@ if not model.fit(X_train, y_train):
 
 === Training a slice at a time ===
 
-fit() runs to the end before it returns. On two hundred rows of eight columns, a forest of 25 trees takes the better part of a second, and several seconds on data its columns explain poorly: a frozen frame, dozens of them in a row, and a game cannot afford one.
+fit() runs to the end before it returns. On two hundred rows of eight columns, a forest of 25 trees takes some tenths of a second, and several seconds on a thousand rows: a frozen frame, dozens of them in a row, and a game cannot afford one.
 
 The same training can be taken a slice at a time instead, one call per frame:
 
@@ -175,21 +177,21 @@ if forest.fit_begin(X, y):
 
 fit() is that loop and nothing else, so a model trained in one go is the same model, to the last bit, as one stepped by hand. Existing code that calls fit() is unaffected.
 
-Five models take slices, each in the unit that suits it. On two hundred rows of eight columns whose labels the columns explain in part, the longest single slice came out roughly:
+Five models take slices, each in the unit that suits it. On two hundred rows of eight columns, the longest single slice came out roughly:
 
 - DTDALinReg, one round of the descent : a couple of ms
 - DTDALogReg, one round of the descent : a couple of ms
 - DTDASVM, one pass over the rows : a few ms
-- DTDAKMeans, one run from fresh starts : a few ms
-- DTDAForest, one tree : some tens of ms
+- DTDAForest, one tree : ten to twenty ms
+- DTDAKMeans, one run from fresh starts : ten to twenty ms on rows that form clear groups, a hundred and more on rows that form none
 
 **Those are orders of magnitude, and the ordering between them is what to rely on.** Two things move them, and only one is under your control.
 
 The first is the machine, and it moves them further than you would expect. The very same slice, on the very same data, repeated inside a single run, came out between three and thirteen milliseconds: a factor of four, on work that does not vary at all. The figures above are at or below the favourable end of that spread, taken on a quiet machine; a busy one runs several times slower again, and a slower machine several times more. Every number on this page is one machine on one afternoon.
 
-The second is the nature of the data, and it moves the last two only. A round of gradient descent is a matrix pass of a size the data cannot change, so the three descents cost what they cost whatever the labels say. A tree and a Lloyd run stop when they run out of work, so what they cost depends on how well the columns explain the labels. On that same two hundred by eight, with nothing altered but the labels, the same forest with the same seed ran **an order of magnitude apart on identical shape**: quickest when one of the eight columns cut the labels cleanly, slowest when nothing in the columns explained them at all. How far apart depends on how separable the data is, and it can be several times more, or several times less. Expect the noisy end to cost you that much over the table, and measure your own.
+The second is the nature of the data, and it moves the last two only. A round of gradient descent is a matrix pass of a size the data cannot change, so the three descents cost what they cost whatever the labels say. A tree and a K-Means run stop when they run out of work. The labels move a forest little: from columns that cut them cleanly to columns that explain nothing, the same forest took about a third longer. The rows move K-Means a lot, as the table shows, so measure your own.
 
-Whether any of them fits inside a frame is a question about your machine, not about this table: on the one these were taken on the three descents came in under a frame and the other two did not, and on a machine two or three times slower none of the five did. **What holds is the ordering.** If a slice has to fit in a frame, the descents are the ones that might and the forest the last one that will. **And none of this scales indefinitely, so it is worth knowing where it stops.** On a thousand rows of twelve columns the descents run into the tens of milliseconds a slice, at or past a frame, and the two that depend on the data go far beyond. The forest cannot be cut finer than one tree without DTDATree itself becoming resumable, which it is not.
+Whether any of them fits inside a frame is a question about your machine, not about this table: on the one these were taken on the three descents came in under a frame, a tree sat around one, and K-Means went past it as soon as the groups were not clear. **What holds is the ordering.** If a slice has to fit in a frame, the descents are the ones that might and K-Means the last one that will. **And none of this scales indefinitely, so it is worth knowing where it stops.** On a thousand rows of twelve columns the descents run into the tens of milliseconds a slice, at or past a frame, a tree takes over a hundred, and a K-Means run up to a second. The forest cannot be cut finer than one tree without DTDATree itself becoming resumable, which it is not.
 
 DTDAKNN and DTDATree train in one go: they have a fit_begin(), but it only reports an error and answers false, so they are trained with fit(). They are the two that need it least: fitting a KNN on a thousand rows is single-digit milliseconds, since it only keeps them.
 
@@ -202,9 +204,9 @@ fit_begin(), is_fitting(), fit_step() and fit_cancel() are safe to call on any m
 Every model can be written to a JSON file and read back, so you can train once and ship the weights with your game instead of retraining at every launch.
 save(path) returns true on success, load(path) fills a model you just created. Both report a clear error and return false on failure, and load() refuses a file holding a different kind of model.
 
-A file lives in user://, where a player can edit it, so load() checks what it reads before believing it. What is checked is what a prediction computes with: the weights and the intercept of a regression or an SVM, the neighbour count and the training rows of a KNN, the offsets and scales of a scaler, the list of trees and the mode of a forest, the centres and the inertia of a K-Means, the q values of an agent. A text where a number belongs, an infinity where a number to compute with belongs, a list that is empty or shorter than the one it goes with, a scale of zero that every prediction would divide by, a neighbour count below one, a forest mode that is not one of its two numbers, and, though only fit() reads them, a growth limit of a forest that is not a number: each of those answers false with an error. The infinity is not hypothetical here: a weight written 1e400 in the file is more than a float can hold and comes back from JSON as an infinity. A literal nan or inf, which is what save() writes if a model ever holds one, makes the whole file unreadable and is turned away a step earlier.
+A file lives in user://, where a player can edit it, so load() checks what it reads before believing it. What is checked is what a prediction computes with: the weights and the intercept of a regression or an SVM, the neighbour count and the training rows of a KNN, the offsets and scales of a scaler, every node, the mode and the growth limits of a decision tree, the list of trees and the mode of a forest, the centres and the inertia of a K-Means, the q values of an agent. A text where a number belongs, an infinity where a number to compute with belongs, a list that is empty or shorter than the one it goes with, a scale of zero that every prediction would divide by, a neighbour count below one, a mode of a tree or a forest that is not one of its two numbers, a branch without its two sides, and, though only fit() reads them, a growth limit of a tree or a forest that is not a number: each of those answers false with an error. The infinity is not hypothetical here: a weight written 1e400 in the file is more than a float can hold and comes back from JSON as an infinity. A literal nan or inf, which is what save() writes if a model ever holds one, makes the whole file unreadable and is turned away a step earlier.
 
-What is not checked, and it is worth knowing: the inside of a decision tree. load() makes sure the root is a node, then takes the branches as they come, so a tree whose nodes have been rewritten by hand can load and answer nonsense without complaining. Neither are the settings only fit() reads, such as the learning rate or the number of rounds: a wrong one there costs nothing until you train again.
+What is not checked, and it is worth knowing: whether a decision tree still makes sense. load() makes sure every node can be walked through, but a tree whose thresholds have been rewritten by hand loads and answers nonsense without complaining, and the file does not say how many columns the rows had, so a tree that reads a column yours do not have only fails when predicting. Neither are the settings only fit() reads, such as the learning rate or the number of rounds: a wrong one there costs nothing until you train again.
 
 A file that is refused changes nothing, in any of the eight models: one that was working goes on working, with the weights and the settings it already had.
 
@@ -225,6 +227,8 @@ if loaded.load("user://linreg.json"):
 Use DTDAKNN.new() to create a new model. fit() and predict() allows you to train and use the model. This model is better for classification.
 The prediction is the most frequent label among the k nearest neighbors. When two labels are tied, the one carried by the closest neighbor wins.
 
+DTDAKNN.new(neighbors) takes how many neighbors vote, 3 by default.
+
 Example:
 ```gdscript
 var knn = DTDAKNN.new(3)
@@ -239,6 +243,8 @@ print("KNN prediction: ", knn.predict(X_test))
 
 Use DTDALinReg.new() to create a new model. fit() and predict() allows you to train and use the model. This model is better for Regression.
 Features and target are standardized internally by fit(), so the gradient descent stays stable whatever the scale of your data. You don't have to normalize anything beforehand: predict() gives its results back in the unit of the training target.
+
+DTDALinReg.new(learning_rate, n_iters) takes the size of a step of the descent, 0.01 by default, and how many are taken, 1000 by default.
 
 Example:
 ```gdscript
@@ -255,14 +261,19 @@ print("Linear Regression prediction: ", linreg.predict(X_test))
 Use DTDALogReg.new() to create a new model. fit() and predict() allows you to train and use the model. This model is only for classification (1 or 0).
 Like Linear Regression, the features are standardized internally by fit(), so you don't have to scale them yourself.
 
+DTDALogReg.new(learning_rate, n_iters) takes the size of a step of the descent, 0.1 by default, and how many are taken, 1000 by default.
+
+predict() answers the class, and predict_proba() how likely class 1 is, from 0.0 to 1.0: a hit chance to display, or an enemy that only shoots above 70%. A probability asks more of the training than a class does. With steps too small or too few, the classes are already right while the probabilities are still held back towards 0.5. A step of 0.01 with 1000 rounds is such a case, which is why the default here is larger than for the other models.
+
 Example:
 ```gdscript
-var logreg = DTDALogReg.new(0.01, 1000)
+var logreg = DTDALogReg.new()
 logreg.fit(X_train, y_train)
 var X_test = [
 	[1, 1, 0, 1]
 ]
 print("Logistic Regression prediction: ", logreg.predict(X_test))
+print("Probability of class 1: ", logreg.predict_proba(X_test))
 ```
 
 === SVM Model ===
