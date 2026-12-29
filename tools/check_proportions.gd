@@ -49,6 +49,7 @@ const COVERAGE = {
 # the test ceiling yields by name to a suite whose unique witnesses outgrow it,
 # and what is granted is itself a ceiling: one line more and the file is over.
 const EXCEPTIONS = {
+	"res://tests/test_forest.gd": 221,
 }
 
 const SKIP_DIRS = [".git", ".godot", ".claude", ".github"]
