@@ -2,16 +2,17 @@
 
 ## Proportions
 
-Two ceilings, measured, not felt:
+Three ceilings, measured, not felt:
 
-- **Comments: at most 10%** of the non-empty lines of every `.gd` file.
-- **Tests: at most 25%** of the non-empty lines of the modules a suite covers.
+- **Lines: at most 100 characters**, in every `.gd` file, a tab counting for one.
+- **Comments: at most 25%** of the non-empty lines of every `.gd` file.
+- **Tests: at most 75%** of the non-empty lines of the modules a suite covers.
   The ceiling is per test file, computed on the modules that file exercises.
 
 Measure with:
 
 ```
-godot --headless --script res://tools/check_proportions.gd
+godot --headless --path . --script res://tools/check_proportions.gd
 ```
 
 It prints a line per file and exits 1 as soon as a ceiling is crossed.
@@ -23,6 +24,14 @@ that deserves the most care. On a module that does not exist yet the ruler has
 nothing to measure, so the order is: write the module, list it under its suite
 in `COVERAGE`, read the budget, then write the first assertion. What the tests
 see does not change, the budget still comes first.
+
+The line limit is what gives the other two a meaning, since both count lines.
+They once stood at 10% and 25% without it, and were met in part by joining
+lines: at `f0fcac1`, 352 ran past 100 characters, one of them 1042 long. Since
+`d87586f`, before the rule, the commented lines of `addons/` had dropped by 63%
+and the characters in those comments by only 38%. Wrapped again, the same files
+set the ceilings above. When a ceiling bites, write less; do not
+write wider.
 
 How the figures are built, so nobody argues with them:
 
@@ -49,16 +58,26 @@ How the figures are built, so nobody argues with them:
 
 ### One named exception
 
-`tests/test_qlearning.gd` stands at 76 non-empty lines against a budget of 59,
+`tests/test_forest.gd` stands at 221 non-empty lines against a budget of 165,
 and stays there. The ruler grants it by name, in the `EXCEPTIONS` table.
 
-The reason is arithmetic, not taste. Q-Learning is the most stateful model in
-the repository, and this suite's budget is computed on one single 237-line
-module: 59 lines to hold the epsilon decay, the `to_dict` snapshot, the refusal
-loop and the `reset`, four blocks each the only witness of the guards beneath
-it. `test_models.gd` covers four modules and draws 123 lines for the same
-quarter. The rule penalises a one-module suite mechanically, and getting under
-59 here means deleting a whole block, that is, a guarantee.
+The measure behind it: 40 mutations of `dtda_ml_forest.gd`, each applied alone
+against the whole suite. 26 of them are seen by one assertion and no other, and
+the 13 assertions that see them take 130 lines. The setup and comments of the
+file take 63 more, and 193 is already over the budget. Each of the 13 is the
+only witness of something: the feature count a split may look at and its floor
+of one, the vote and its ties, the mean of a regressor, bagging, what a tree is
+handed by its forest, a fit refused for no tree or for labels that are not
+numbers, and on loading the name, the version, the mode, the growth limits and
+the trees.
+
+5 of the 40 are seen by nothing. Without its guard each of the five crashes, and
+a crash in a function typed `-> bool`, `-> Array` or `-> Dictionary` answers
+`false`, `[]` or `{}`, the very values of a refusal. The suite makes three of
+these calls and reads the same value either way: predicting before any fit, and
+loading a mode that is not a number or a tree that is not a dictionary. It never
+makes the other two, saving before any fit and loading a list of trees that is
+not a list; asserting their value would prove no more.
 
 The doctrine, because it is what serves next time:
 
@@ -73,7 +92,7 @@ The doctrine, because it is what serves next time:
   block over budget is the only witness of. The human who decides writes the
   entry, in a lot of its own: neither the implementer nor an agent adds a line
   to that table.
-- it **caps**. 76 means 76: at 77 lines the suite is over again and the script
+- it **caps**. 221 means 221: at 222 lines the suite is over again and the script
   exits 1. Every other suite over its budget still exits 1 too. The ceiling is
   not negotiable against comfort; it is negotiable against a guard that would
   otherwise lose its only witness.
@@ -92,9 +111,9 @@ same test: a comment that repeats the line below it goes, a comment that records
 why a guard exists stays, because that one is the only copy of a reason.
 
 One hole stays open, and naming it beats a formula that would pretend to close
-it: a new suite's budget is a quarter of a module the same hand just wrote, so
+it: a new suite's budget is a share of a module the same hand just wrote, so
 padding the module widens the budget. Two things make that bearable, neither of
-them a fix. The 10% comment ceiling applies to that module too, so the padding
+them a fix. The comment ceiling applies to that module too, so the padding
 cannot be prose. And lines that earn nothing are what review is for.
 
 ## Two writing rules already in force
@@ -103,6 +122,8 @@ cannot be prose. And lines that earn nothing are what review is for.
   the runner fails on any gap. Add a test, move the number.
 - Write `check_equal("...", call(), false)`, never `check("...", not call())`.
   A GDScript runtime error answers `null`, so `not` turns a crash into a pass.
+  That holds for an untyped function only: one typed `-> bool` answers `false`
+  when it crashes, and an assertion expecting `false` cannot tell.
 
 Also: `int / int` is an integer division in GDScript. A test written with float
 literals proves nothing about that, so assert it with integer arguments.

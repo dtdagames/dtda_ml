@@ -6,8 +6,10 @@ class_name DTDAKMeans
 # works out which of k groups each row belongs to. Distances are euclidean, so a column in
 # tens of thousands would drown one in units: the rows are standardised internally by a
 # DTDAScaler, as DTDALinReg does, and get_centroids() hands the centres back in the unit of
-# the training data, which is what a game wants to draw. Where the centres start decides where they end, and a poor start stays poor rather than averaging out over the iterations,
-# hence k-means++ and several runs kept on the lowest inertia. Both draw on one generator, so set_seed() replays a whole fit.
+# the training data, which is what a game wants to draw. Where the centres start decides where they
+# end, and a poor start stays poor rather than averaging out over the iterations,
+# hence k-means++ and several runs kept on the lowest inertia. Both draw on one generator, so
+# set_seed() replays a whole fit.
 
 const FORMAT_VERSION = 1
 
@@ -17,7 +19,8 @@ var num_runs: int
 var m: int = 0
 var n: int = 0
 var centroids
-# the sum of the squared distances from every training row to its centre. Without labels to compare against it is the only measure of quality there is
+# the sum of the squared distances from every training row to its centre. Without labels to compare
+# against it is the only measure of quality there is
 var inertia
 var scaler
 var rng: RandomNumberGenerator
@@ -41,7 +44,8 @@ func reset() -> void:
 	if start_seed != null:
 		rng.seed = start_seed
 
-# squared, because the square root would change neither which centre is nearest nor the order of two distances, and inertia is defined on the squares anyway
+# squared, because the square root would change neither which centre is nearest nor the order of two
+# distances, and inertia is defined on the squares anyway
 func _square_distance(row, centre) -> float:
 	var total: float = 0.0
 	for i in centre.size():
@@ -61,7 +65,8 @@ func _nearest(row, centres) -> Array:
 
 # k-means++ : the first centre is a row taken at random, then each new centre is drawn among
 # the rows with a weight of its squared distance to the nearest centre already chosen. A row
-# already a centre weighs zero, so the draw never returns it twice, and rows far from everything chosen come up often. The fallback further down is the one exception, and it is not a draw
+# already a centre weighs zero, so the draw never returns it twice, and rows far from everything
+# chosen come up often. The fallback further down is the one exception, and it is not a draw
 func _initial_centroids(rows) -> Array:
 	var centres = [rows[rng.randi() % rows.size()].duplicate()]
 	while centres.size() < k:
@@ -71,7 +76,9 @@ func _initial_centroids(rows) -> Array:
 			var weight: float = _nearest(row, centres)[1]
 			weights.push_back(weight)
 			total += weight
-			# every row sits exactly on a centre already, which happens when the data holds fewer distinct rows than k: nothing left to spread out, so the remaining centres are taken in order rather than drawn from nothing
+			# every row sits exactly on a centre already, which happens when the data holds fewer distinct
+			# rows than k: nothing left to spread out, so the remaining centres are taken in order rather
+			# than drawn from nothing
 		if total == 0.0:
 			for row in rows:
 				if centres.size() >= k:
@@ -80,7 +87,8 @@ func _initial_centroids(rows) -> Array:
 			break
 		var target: float = rng.randf() * total
 		var running: float = 0.0
-		# the last row is the fallback: floating point can leave the running sum a hair under the target on the very last step
+		# the last row is the fallback: floating point can leave the running sum a hair under the target
+		# on the very last step
 		var chosen = rows.size() - 1
 		for i in rows.size():
 			running += weights[i]
@@ -90,7 +98,8 @@ func _initial_centroids(rows) -> Array:
 		centres.push_back(rows[chosen].duplicate())
 	return centres
 
-# one run of Lloyd: put every row with its nearest centre, move every centre to the middle of what it holds, and stop when nobody changed group
+# one run of Lloyd: put every row with its nearest centre, move every centre to the middle of what
+# it holds, and stop when nobody changed group
 func _one_run(rows) -> Array:
 	var centres = _initial_centroids(rows)
 	var labels: Array = []
@@ -113,7 +122,8 @@ func _one_run(rows) -> Array:
 					for u in n:
 						totals[u] += rows[i][u]
 					count += 1
-			# an empty group has no middle to move to: its centre stays where it is, the gentlest of the usual answers, and it never invents a row
+			# an empty group has no middle to move to: its centre stays where it is, the gentlest of the
+			# usual answers, and it never invents a row
 			if count == 0:
 				continue
 			for u in n:
@@ -139,7 +149,8 @@ func _total_inertia(rows, centres) -> float:
 	return total
 
 func fit_begin(newX, _newY = null) -> bool:
-	# the rows are weighed before a single field is written: a fit that took them as they came would leave a working model holding a nan, or half rewritten by a raise in the middle
+	# the rows are weighed before a single field is written: a fit that took them as they came would
+	# leave a working model holding a nan, or half rewritten by a raise in the middle
 	if not _check_matrix(newX, "DTDAKMeans"):
 		return false
 	if k <= 0:
@@ -153,7 +164,8 @@ func fit_begin(newX, _newY = null) -> bool:
 		return false
 	m = newX.size()
 	n = newX[0].size()
-	# the slice is one run from one set of starts, built aside, so a training that never reaches the end leaves the standing model exactly as it was
+	# the slice is one run from one set of starts, built aside, so a training that never reaches the
+	# end leaves the standing model exactly as it was
 	var fitted_scaler := DTDAScaler.new()
 	_fit_work = {
 		"rows": _packed_rows(fitted_scaler.fit_transform(newX)),
@@ -205,7 +217,9 @@ func fit_predict(newX) -> Array:
 	fit(newX)
 	return predict(newX)
 
-# the inertia of any set of rows against the centres already learned. Lower is tighter, and it only ever compares groupings of the same rows: it falls as k rises whatever the grouping is worth, so it cannot be read as a score on its own
+# the inertia of any set of rows against the centres already learned. Lower is tighter, and it only
+# ever compares groupings of the same rows: it falls as k rises whatever the grouping is worth, so
+# it cannot be read as a score on its own
 func inertia_of(newX) -> float:
 	if not _check_fitted("DTDAKMeans", centroids, "inertia_of()"):
 		return 0.0
@@ -237,9 +251,15 @@ func from_dict(data) -> bool:
 	# int() because a version read back from JSON carries as a float
 	var version = int(data.get("version", 0))
 	if version != FORMAT_VERSION:
-		push_error("DTDAKMeans: this file is written in format %d, this model reads format %d" % [version, FORMAT_VERSION])
+		push_error(
+			"DTDAKMeans: this file is written in format %d, this model reads format %d" % [
+				version, FORMAT_VERSION
+			]
+		)
 		return false
-	# everything is read aside and only takes the place of the standing model once the whole file is known to be readable: every centre, and the scaler that brings a row into the space those centres live in
+	# everything is read aside and only takes the place of the standing model once the whole file is
+	# known to be readable: every centre, and the scaler that brings a row into the space those
+	# centres live in
 	var saved_centroids = data.get("centroids")
 	if typeof(saved_centroids) != TYPE_ARRAY or saved_centroids.size() == 0:
 		push_error("DTDAKMeans: the saved model has no centres")
@@ -256,9 +276,14 @@ func from_dict(data) -> bool:
 	var saved_scaler = DTDAScaler.new()
 	if not saved_scaler.from_dict(data.get("scaler", {})):
 		return false
-	# predict() scales a row and then measures it against the centres, so a scaler of one width and centres of another would read past the end of one of them
+	# predict() scales a row and then measures it against the centres, so a scaler of one width and
+	# centres of another would read past the end of one of them
 	if saved_scaler.offsets.size() != saved_centroids[0].size():
-		push_error("DTDAKMeans: the saved scaler holds %d columns and the centres %d" % [saved_scaler.offsets.size(), saved_centroids[0].size()])
+		push_error(
+			"DTDAKMeans: the saved scaler holds %d columns and the centres %d" % [
+				saved_scaler.offsets.size(), saved_centroids[0].size()
+			]
+		)
 		return false
 	k = int(data.get("k", saved_centroids.size()))
 	max_iterations = int(data.get("max_iterations", max_iterations))

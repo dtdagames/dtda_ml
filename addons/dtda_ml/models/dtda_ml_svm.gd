@@ -17,7 +17,8 @@ func _init(learning_rate: float = 0.01, lambda_param: float = 0.01, n_iters: int
 	iter = n_iters
 
 func fit_begin(newX, newY) -> bool:
-	# the rows are weighed before a single field is written: a fit that took them as they came would leave a working model holding a nan, or half rewritten by a raise in the middle
+	# the rows are weighed before a single field is written: a fit that took them as they came would
+	# leave a working model holding a nan, or half rewritten by a raise in the middle
 	if not _check_matrix(newX, "DTDASVM"):
 		return false
 	if not _check_labels(newX, newY, "DTDASVM"):
@@ -25,7 +26,8 @@ func fit_begin(newX, newY) -> bool:
 	# the descent multiplies by the label, so it has to be a number
 	if not _check_number_array(newY, "DTDASVM", "labels"):
 		return false
-	# the slice is one pass over the rows, and the passes run on their own copy: a training abandoned halfway leaves the model with the weights it already had
+	# the slice is one pass over the rows, and the passes run on their own copy: a training abandoned
+	# halfway leaves the model with the weights it already had
 	# standardized features, the descent is unstable otherwise
 	var pending := DTDAScaler.new()
 	var start_W: Array = []
@@ -117,8 +119,11 @@ func to_dict():
 func from_dict(data):
 	if not _check_model_name(data, "DTDASVM"):
 		return false
-	# everything is read aside first and only takes the place of the standing model once the whole file is known to be readable: assigning as it went used to leave a working model with the weights of a file it had just refused
-	# absent, malformed and unusable answer the same way: a null is not a list either, and predict() computes with every one of these numbers
+	# everything is read aside first and only takes the place of the standing model once the whole
+	# file is known to be readable: assigning as it went used to leave a working model with the
+	# weights of a file it had just refused
+	# absent, malformed and unusable answer the same way: a null is not a list either, and predict()
+	# computes with every one of these numbers
 	var saved_W = data.get("W")
 	if not _check_number_array(saved_W, "DTDASVM", "weights"):
 		return false

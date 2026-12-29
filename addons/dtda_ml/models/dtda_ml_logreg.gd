@@ -16,7 +16,8 @@ func _init(newRate: float, newIterations: int) -> void:
 	rate = newRate
 	iterations = newIterations
 
-# one round of the descent, on the weights the work is holding rather than the ones the model is still answering with
+# one round of the descent, on the weights the work is holding rather than the ones the model is
+# still answering with
 func _update_weights(work: Dictionary) -> void:
 	var rows = work["X"]
 	var a = _sigmoid(rows, work["W"], work["b"])
@@ -33,7 +34,8 @@ func _update_weights(work: Dictionary) -> void:
 	work["b"] = work["b"] - (rate * dB)
 
 func fit_begin(newX, newY) -> bool:
-	# the rows are weighed before a single field is written: a fit that took them as they came would leave a working model holding a nan, or half rewritten by a raise in the middle
+	# the rows are weighed before a single field is written: a fit that took them as they came would
+	# leave a working model holding a nan, or half rewritten by a raise in the middle
 	if not _check_matrix(newX, "DTDALogReg"):
 		return false
 	if not _check_labels(newX, newY, "DTDALogReg"):
@@ -41,7 +43,8 @@ func fit_begin(newX, newY) -> bool:
 	# the descent computes with the label itself, so it has to be a number
 	if not _check_number_array(newY, "DTDALogReg", "labels"):
 		return false
-	# the slice is one round of the descent, and the rounds run on their own copy: a training abandoned halfway leaves the model with the weights it already had
+	# the slice is one round of the descent, and the rounds run on their own copy: a training
+	# abandoned halfway leaves the model with the weights it already had
 	# standardized features, otherwise exp() overflows as soon as the data gets large
 	var pending := DTDAScaler.new()
 	_fit_work = {
@@ -118,8 +121,11 @@ func to_dict():
 func from_dict(data):
 	if not _check_model_name(data, "DTDALogReg"):
 		return false
-	# everything is read aside first and only takes the place of the standing model once the whole file is known to be readable: assigning as it went used to leave a working model with the weights of a file it had just refused
-	# absent, malformed and unusable answer the same way: a null is not a list either, and predict() computes with every one of these numbers
+	# everything is read aside first and only takes the place of the standing model once the whole
+	# file is known to be readable: assigning as it went used to leave a working model with the
+	# weights of a file it had just refused
+	# absent, malformed and unusable answer the same way: a null is not a list either, and predict()
+	# computes with every one of these numbers
 	var saved_W = data.get("W")
 	if not _check_number_array(saved_W, "DTDALogReg", "weights"):
 		return false
